@@ -116,6 +116,23 @@ function RootShell({ children }: { children: ReactNode }) {
 
 import { AppProvider } from "../lib/store";
 import { Toaster } from "sonner";
+import { AppShell } from "../components/shell/AppShell";
+import { useRouterState } from "@tanstack/react-router";
+
+function RootContent() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const isAuthRoute = ["/login", "/register", "/forgot-password"].includes(pathname);
+
+  if (isAuthRoute) {
+    return <Outlet />;
+  }
+
+  return (
+    <AppShell>
+      <Outlet />
+    </AppShell>
+  );
+}
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
@@ -123,8 +140,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <AppProvider>
-        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-        <Outlet />
+        <RootContent />
         <Toaster richColors position="top-right" />
       </AppProvider>
     </QueryClientProvider>

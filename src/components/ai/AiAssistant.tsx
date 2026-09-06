@@ -1,24 +1,16 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Bot,
-  Check,
-  ChevronRight,
-  Copy,
-  Lightbulb,
-  ListTodo,
-  Loader2,
-  RefreshCw,
   Send,
   Sparkles,
-  User,
   Wand2,
   X,
   Zap,
+  Loader2,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { useApp } from "@/lib/store";
 import { toast } from "sonner";
 
@@ -30,10 +22,19 @@ interface Message {
   actionableTasks?: { title: string; priority: "high" | "medium" | "low"; projectId?: string | undefined }[] | undefined;
 }
 
+function renderMarkdown(text: string) {
+  // Convert simple markdown bold and headings to styled spans for display
+  return text
+    .replace(/### (.+)/g, '<span class="block text-sm font-bold text-foreground mt-1 mb-1">$1</span>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/• /g, '<span class="block pl-2 text-muted-foreground">• ')
+    .replace(/\n/g, '</span>\n');
+}
+
 export function AiAssistant() {
   const { aiOpen, setAiOpen, tasks, projects, users, currentUser, createTask } = useApp();
   const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [thinking, setThinking] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "msg-0",
@@ -42,6 +43,7 @@ export function AiAssistant() {
       time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     },
   ]);
+  const bottomRef = useRef<HTMLDivElement>(null);
 
   const quickPrompts = [
     { label: "📊 Sprint Status", prompt: "Summarize the current sprint status and project health." },
@@ -50,9 +52,58 @@ export function AiAssistant() {
     { label: "👥 Team Workload", prompt: "Give an overview of team member workload and task distribution." },
   ];
 
+  const buildResponse = (text: string): { responseText: string; actionable?: { title: string; priority: "high" | "medium" | "low"; projectId?: string }[] } => {
+    const activeProjects = projects.filter((p) => p.status === "active");
+    const completedTasks = tasks.filter((t) => t.status === "completed").length;
+    const inProgressTasks = tasks.filter((t) => t.status === "in_progress").length;
+    const urgentTasks = tasks.filter((t) => t.priority === "urgent" && t.status !== "completed");
+    const overdueTasks = tasks.filter(
+      (t) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "completed",
+    );
+
+    const lower = text.toLowerCase();
+    if (lower.includes("sprint") || lower.includes("status") || lower.includes("briefing")) {
+      return {
+        responseText: `### 🚀 Workspace & Sprint Briefing\n\n• **Active Projects**: ${activeProjects.length} (${activeProjects.map((p) => p.name).join(", ")})\n• **Tasks in Progress**: ${inProgressTasks}\n• **Completed Tasks**: ${completedTasks} of ${tasks.length} (${Math.round((completedTasks / (tasks.length || 1)) * 100)}% overall completion)\n• **Urgent Tasks**: ${urgentTasks.length}\n• **Overdue Tasks**: ${overdueTasks.length}\n\n**Recommendation**: Overall sprint velocity is healthy. Focus on closing ${urgentTasks.length > 0 && urgentTasks[0] ? urgentTasks[0].title : "in-review items"} first.`,
+        actionable: [
+          { title: "Review critical sprint blockers with team", priority: "high", projectId: projects[0]?.id },
+          { title: "Verify deployment pipeline & test coverage", priority: "medium", projectId: projects[0]?.id },
+        ],
+      };
+    } else if (lower.includes("risk") || lower.includes("blocker") || lower.includes("overdue")) {
+      return {
+        responseText: `### ⚠️ Risk & Blocker Assessment\n\n• **Overdue Tasks**: ${overdueTasks.length}\n${overdueTasks.slice(0, 3).map((t) => `  - **${t.key}**: ${t.title} (Due: ${t.dueDate})`).join("\n") || "  - No critical overdue items."}\n• **Urgent Non-completed Tasks**: ${urgentTasks.length}\n\n**Action Plan**: Re-assign overloaded tickets or reduce scope on milestone targets.`,
+        actionable: [
+          { title: "Reallocate overdue task assignments", priority: "high", projectId: projects[0]?.id },
+        ],
+      };
+    } else if (lower.includes("breakdown") || lower.includes("task") || lower.includes("milestone")) {
+      return {
+        responseText: `### 🎯 Suggested Task Breakdown\n\nHere are actionable sub-items based on current project goals:`,
+        actionable: [
+          { title: "Review UI/UX prototype & design system specs", priority: "high", projectId: projects[0]?.id },
+          { title: "Conduct performance audit on heavy data tables", priority: "medium", projectId: projects[0]?.id },
+          { title: "Prepare release notes & automated changelog", priority: "low", projectId: projects[0]?.id },
+        ],
+      };
+    } else if (lower.includes("team") || lower.includes("workload")) {
+      const teamBreakdown = users.map((u) => {
+        const userTasks = tasks.filter((t) => t.assigneeId === u.id && t.status !== "completed");
+        return `• **${u.name}** (${u.role}): ${userTasks.length} active tasks`;
+      }).join("\n");
+      return {
+        responseText: `### 👥 Team Workload Distribution\n\n${teamBreakdown}\n\n*Workload is currently well-balanced across active contributors.*`,
+      };
+    } else {
+      return {
+        responseText: `I analyzed your workspace (${tasks.length} total tasks across ${projects.length} projects). All systems and local pipelines are running smoothly. Let me know if you'd like me to generate a new task, re-order priority queues, or synthesize project health reports!`,
+      };
+    }
+  };
+
   const handleSend = (textToSend?: string) => {
     const text = (textToSend ?? input).trim();
-    if (!text) return;
+    if (!text || thinking) return;
 
     const userMsg: Message = {
       id: `u-${Date.now()}`,
@@ -63,62 +114,26 @@ export function AiAssistant() {
 
     setMessages((prev) => [...prev, userMsg]);
     if (!textToSend) setInput("");
-    setLoading(true);
+    setThinking(true);
 
-    // Contextual AI simulation that inspects real store state immediately
-    const activeProjects = projects.filter((p) => p.status === "active");
-    const completedTasks = tasks.filter((t) => t.status === "completed").length;
-    const inProgressTasks = tasks.filter((t) => t.status === "in_progress").length;
-    const urgentTasks = tasks.filter((t) => t.priority === "urgent" && t.status !== "completed");
-    const overdueTasks = tasks.filter(
-      (t) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "completed",
-    );
-
-    let responseText = "";
-    let actionable:
-      | { title: string; priority: "high" | "medium" | "low"; projectId?: string | undefined }[]
-      | undefined = undefined;
-
-    const lower = text.toLowerCase();
-    if (lower.includes("sprint") || lower.includes("status") || lower.includes("briefing")) {
-      responseText = `### 🚀 Workspace & Sprint Briefing\n\n• **Active Projects**: ${activeProjects.length} (${activeProjects.map((p) => p.name).join(", ")})\n• **Tasks in Progress**: ${inProgressTasks}\n• **Completed Tasks**: ${completedTasks} of ${tasks.length} (${Math.round((completedTasks / (tasks.length || 1)) * 100)}% overall completion)\n• **Urgent Tasks**: ${urgentTasks.length}\n• **Overdue Tasks**: ${overdueTasks.length}\n\n**Recommendation**: Overall sprint velocity is healthy. Focus on closing ${urgentTasks.length > 0 && urgentTasks[0] ? urgentTasks[0].title : "in-review items"} first.`;
-      actionable = [
-        { title: "Review critical sprint blockers with team", priority: "high", projectId: projects[0]?.id },
-        { title: "Verify deployment pipeline & test coverage", priority: "medium", projectId: projects[0]?.id },
-      ];
-    } else if (lower.includes("risk") || lower.includes("blocker") || lower.includes("overdue")) {
-      responseText = `### ⚠️ Risk & Blocker Assessment\n\n• **Overdue Tasks**: ${overdueTasks.length}\n${overdueTasks.slice(0, 3).map((t) => `  - **${t.key}**: ${t.title} (Due: ${t.dueDate})`).join("\n") || "  - No critical overdue items."}\n• **Urgent Non-completed Tasks**: ${urgentTasks.length}\n\n**Action Plan**: Re-assign overloaded tickets or reduce scope on milestone targets.`;
-      actionable = [
-        { title: "Reallocate overdue task assignments", priority: "high", projectId: projects[0]?.id },
-      ];
-    } else if (lower.includes("breakdown") || lower.includes("task") || lower.includes("milestone")) {
-      responseText = `### 🎯 Suggested Task Breakdown\n\nHere are actionable sub-items based on current project goals:`;
-      actionable = [
-        { title: "Review UI/UX prototype & design system specs", priority: "high", projectId: projects[0]?.id },
-        { title: "Conduct performance audit on heavy data tables", priority: "medium", projectId: projects[0]?.id },
-        { title: "Prepare release notes & automated changelog", priority: "low", projectId: projects[0]?.id },
-      ];
-    } else if (lower.includes("team") || lower.includes("workload")) {
-      const teamBreakdown = users.map((u) => {
-        const userTasks = tasks.filter((t) => t.assigneeId === u.id && t.status !== "completed");
-        return `• **${u.name}** (${u.role}): ${userTasks.length} active tasks`;
-      }).join("\n");
-      responseText = `### 👥 Team Workload Distribution\n\n${teamBreakdown}\n\n*Workload is currently well-balanced across active contributors.*`;
-    } else {
-      responseText = `I analyzed your workspace (${tasks.length} total tasks across ${projects.length} projects). All systems and local pipelines are running smoothly. Let me know if you'd like me to generate a new task, re-order priority queues, or synthesize project health reports!`;
-    }
-
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `ai-${Date.now()}`,
-        sender: "ai",
-        text: responseText,
-        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        actionableTasks: actionable,
-      },
-    ]);
-    setLoading(false);
+    // Use a short delay to show "thinking" state for UX, then respond instantly
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const { responseText, actionable } = buildResponse(text);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `ai-${Date.now()}`,
+            sender: "ai",
+            text: responseText,
+            time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            actionableTasks: actionable,
+          },
+        ]);
+        setThinking(false);
+        setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+      }, 300);
+    });
   };
 
   const addAiTask = (taskItem: { title: string; priority: "high" | "medium" | "low"; projectId?: string | undefined }) => {
@@ -148,7 +163,7 @@ export function AiAssistant() {
             <div>
               <SheetTitle className="text-sm font-semibold flex items-center gap-1.5">
                 TaskFlow AI
-                <span className="rounded-full bg-success-soft text-success border border-success/30 px-1.5 py-0.2 text-[10px] font-medium">
+                <span className="rounded-full bg-success-soft text-success border border-success/30 px-1.5 py-0.5 text-[10px] font-medium">
                   Ready
                 </span>
               </SheetTitle>
@@ -168,7 +183,8 @@ export function AiAssistant() {
                 key={i}
                 type="button"
                 onClick={() => handleSend(qp.prompt)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-accent transition-colors"
+                disabled={thinking}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-accent transition-colors disabled:opacity-50"
               >
                 {qp.label}
               </button>
@@ -202,7 +218,7 @@ export function AiAssistant() {
                     : "bg-card border border-border text-foreground shadow-xs"
                 }`}
               >
-                <div className="whitespace-pre-wrap">{m.text}</div>
+                <div className="whitespace-pre-wrap leading-relaxed">{m.text}</div>
 
                 {m.actionableTasks && m.actionableTasks.length > 0 && (
                   <div className="mt-3 space-y-1.5 border-t border-border/80 pt-2.5">
@@ -239,12 +255,17 @@ export function AiAssistant() {
             </div>
           ))}
 
-          {loading && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground p-2">
-              <Loader2 className="size-4 animate-spin text-brand" />
-              <span>AI is thinking & analyzing workspace state…</span>
+          {thinking && (
+            <div className="flex items-center gap-2.5 text-xs text-muted-foreground p-2">
+              <div className="flex gap-1">
+                <span className="size-1.5 rounded-full bg-brand animate-bounce" style={{ animationDelay: "0ms" }} />
+                <span className="size-1.5 rounded-full bg-brand animate-bounce" style={{ animationDelay: "150ms" }} />
+                <span className="size-1.5 rounded-full bg-brand animate-bounce" style={{ animationDelay: "300ms" }} />
+              </div>
+              <span>AI is thinking…</span>
             </div>
           )}
+          <div ref={bottomRef} />
         </div>
 
         {/* Input area */}
@@ -261,10 +282,10 @@ export function AiAssistant() {
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask anything about tasks, velocity, blockers…"
               className="text-xs h-9"
-              disabled={loading}
+              disabled={thinking}
             />
-            <Button type="submit" size="icon" className="size-9 shrink-0" disabled={loading || !input.trim()}>
-              <Send className="size-4" />
+            <Button type="submit" size="icon" className="size-9 shrink-0" disabled={thinking || !input.trim()}>
+              {thinking ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
             </Button>
           </form>
         </div>

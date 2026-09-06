@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   activities as seedActivities,
   allLabels,
@@ -118,7 +118,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [newTaskOpen, setNewTaskOpenState] = useState(false);
   const [newTaskDefaults, setNewTaskDefaults] = useState<Partial<NewTaskInput>>({});
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false);
+  const [aiOpen, setAiOpenState] = useState(false);
+
+  // Keep a ref to projects so callbacks don't go stale
+  const projectsRef = useRef(projects);
+  useEffect(() => { projectsRef.current = projects; }, [projects]);
 
   useEffect(() => {
     const stored = window.localStorage.getItem("tfp-theme") as Theme | null;
@@ -171,6 +175,154 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [touch],
   );
 
+  // Stable callbacks for UI open/close — defined with useCallback so references never change
+  const setNewTaskOpen = useCallback((v: boolean, defaults?: Partial<NewTaskInput>) => {
+    setNewTaskDefaults(defaults ?? {});
+    setNewTaskOpenState(v);
+  }, []);
+
+  const setAiOpen = useCallback((v: boolean) => {
+    setAiOpenState(v);
+  }, []);
+
+  const createTask = useCallback((input: NewTaskInput): Task => {
+    const project = projectsRef.current.find((p) => p.id === input.projectId) ?? projectsRef.current[0] ?? seedProjects[0];
+    const now = new Date().toISOString();
+    const task: Task = {
+      id: nextId("t"),
+      key: `${project?.key ?? "PRJ"}-${200 + Math.floor(Math.random() * 700)}`,
+      title: input.title,
+      description: input.description ?? "",
+      projectId: project?.id ?? "p-1",
+      status: input.status,
+      priority: input.priority,
+      assigneeId: input.assigneeId,
+      createdById: currentUserId,
+      startDate: input.startDate ?? null,
+      dueDate: input.dueDate,
+      estimateHours: input.estimateHours ?? 0,
+      labels: input.labels ?? [],
+      subtasks: [],
+      comments: [],
+      blockedBy: [],
+      blocks: [],
+      relatedTo: [],
+      recurrence: input.recurrence ?? "none",
+      parentTaskId: null,
+      attachmentIds: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    setTasks((prev) => [task, ...prev]);
+    logActivity("created task", task.title, task.projectId, task.id);
+    touch();
+    return task;
+  }, [logActivity, touch]);
+
+  const deleteTask = useCallback((id: string) => {
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+    setOpenTaskId((cur) => (cur === id ? null : cur));
+    touch();
+  }, [touch]);
+
+  const duplicateTask = useCallback((id: string) => {
+    setTasks((prev) => {
+      const t = prev.find((x) => x.id === id);
+      if (!t) return prev;
+      return [{ ...t, id: nextId("t"), title: `${t.title} (copy)`, updatedAt: new Date().toISOString() }, ...prev];
+    });
+    touch();
+  }, [touch]);
+
+  const bulkUpdate = useCallback((ids: string[], patch: Partial<Task>) => {
+    setTasks((prev) =>
+      prev.map((t) => (ids.includes(t.id) ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t)),
+    );
+    touch();
+  }, [touch]);
+
+  const bulkDelete = useCallback((ids: string[]) => {
+    setTasks((prev) => prev.filter((t) => !ids.includes(t.id)));
+    touch();
+  }, [touch]);
+
+  const addComment = useCallback((taskId: string, body: string) => {
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              comments: [
+                ...t.comments,
+                { id: nextId("c"), authorId: currentUserId, body, createdAt: new Date().toISOString() },
+              ],
+              updatedAt: new Date().toISOString(),
+            }
+          : t,
+      ),
+    );
+    touch();
+  }, [touch]);
+
+  const deleteComment = useCallback((taskId: string, commentId: string) => {
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId ? { ...t, comments: t.comments.filter((c) => c.id !== commentId) } : t,
+      ),
+    );
+    touch();
+  }, [touch]);
+
+  const toggleSubtask = useCallback((taskId: string, subtaskId: string) => {
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              subtasks: t.subtasks.map((s) => (s.id === subtaskId ? { ...s, done: !s.done } : s)),
+              updatedAt: new Date().toISOString(),
+            }
+          : t,
+      ),
+    );
+    touch();
+  }, [touch]);
+
+  const addSubtask = useCallback((taskId: string, title: string) => {
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId ? { ...t, subtasks: [...t.subtasks, { id: nextId("s"), title, done: false }] } : t,
+      ),
+    );
+    touch();
+  }, [touch]);
+
+  const removeSubtask = useCallback((taskId: string, subtaskId: string) => {
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, subtasks: t.subtasks.filter((s) => s.id !== subtaskId) } : t)),
+    );
+    touch();
+  }, [touch]);
+
+  const updateProject = useCallback((id: string, patch: Partial<Project>) => {
+    setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+    touch();
+  }, [touch]);
+
+  const deleteProject = useCallback((id: string) => {
+    setProjects((prev) => prev.filter((p) => p.id !== id));
+    setTasks((prev) => prev.filter((t) => t.projectId !== id));
+    touch();
+  }, [touch]);
+
+  const markRead = useCallback((id: string) => setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n))), []);
+  const markAllRead = useCallback(() => setNotifications((prev) => prev.map((n) => ({ ...n, read: true }))), []);
+  const addView = useCallback((name: string, filters: SavedView["filters"]) => setSavedViews((prev) => [...prev, { id: nextId("v"), name, filters }]), []);
+  const renameView = useCallback((id: string, name: string) => setSavedViews((prev) => prev.map((v) => (v.id === id ? { ...v, name } : v))), []);
+  const removeView = useCallback((id: string) => setSavedViews((prev) => prev.filter((v) => v.id !== id)), []);
+  const removeMember = useCallback((id: string) => setTeamUsers((prev) => prev.filter((u) => u.id !== id)), []);
+  const changeRole = useCallback((id: string, role: User["role"]) => setTeamUsers((prev) => prev.map((u) => (u.id === id ? { ...u, role } : u))), []);
+
   const value: AppState = useMemo(() => {
     const currentUser: User = teamUsers.find((u) => u.id === currentUserId) ?? teamUsers[0] ?? users[0]!;
     return {
@@ -192,139 +344,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sync,
       offline,
       setOffline,
-      createTask: (input) => {
-        const project = projects.find((p) => p.id === input.projectId) ?? projects[0] ?? seedProjects[0];
-        const now = new Date().toISOString();
-        const task: Task = {
-          id: nextId("t"),
-          key: `${project?.key ?? "PRJ"}-${200 + Math.floor(Math.random() * 700)}`,
-          title: input.title,
-          description: input.description ?? "",
-          projectId: project?.id ?? "p-1",
-          status: input.status,
-          priority: input.priority,
-          assigneeId: input.assigneeId,
-          createdById: currentUserId,
-          startDate: input.startDate ?? null,
-          dueDate: input.dueDate,
-          estimateHours: input.estimateHours ?? 0,
-          labels: input.labels ?? [],
-          subtasks: [],
-          comments: [],
-          blockedBy: [],
-          blocks: [],
-          relatedTo: [],
-          recurrence: input.recurrence ?? "none",
-          parentTaskId: null,
-          attachmentIds: [],
-          createdAt: now,
-          updatedAt: now,
-        };
-        setTasks((prev) => [task, ...prev]);
-        logActivity("created task", task.title, task.projectId, task.id);
-        touch();
-        return task;
-      },
+      createTask,
       updateTask: patchTask,
-      deleteTask: (id) => {
-        setTasks((prev) => prev.filter((t) => t.id !== id));
-        setOpenTaskId((cur) => (cur === id ? null : cur));
-        touch();
-      },
-      duplicateTask: (id) => {
-        setTasks((prev) => {
-          const t = prev.find((x) => x.id === id);
-          if (!t) return prev;
-          return [{ ...t, id: nextId("t"), title: `${t.title} (copy)`, updatedAt: new Date().toISOString() }, ...prev];
-        });
-        touch();
-      },
-      bulkUpdate: (ids, patch) => {
-        setTasks((prev) =>
-          prev.map((t) => (ids.includes(t.id) ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t)),
-        );
-        touch();
-      },
-      bulkDelete: (ids) => {
-        setTasks((prev) => prev.filter((t) => !ids.includes(t.id)));
-        touch();
-      },
-      addComment: (taskId, body) => {
-        setTasks((prev) =>
-          prev.map((t) =>
-            t.id === taskId
-              ? {
-                  ...t,
-                  comments: [
-                    ...t.comments,
-                    { id: nextId("c"), authorId: currentUserId, body, createdAt: new Date().toISOString() },
-                  ],
-                  updatedAt: new Date().toISOString(),
-                }
-              : t,
-          ),
-        );
-        touch();
-      },
-      deleteComment: (taskId, commentId) => {
-        setTasks((prev) =>
-          prev.map((t) =>
-            t.id === taskId ? { ...t, comments: t.comments.filter((c) => c.id !== commentId) } : t,
-          ),
-        );
-        touch();
-      },
-      toggleSubtask: (taskId, subtaskId) => {
-        setTasks((prev) =>
-          prev.map((t) =>
-            t.id === taskId
-              ? {
-                  ...t,
-                  subtasks: t.subtasks.map((s) => (s.id === subtaskId ? { ...s, done: !s.done } : s)),
-                  updatedAt: new Date().toISOString(),
-                }
-              : t,
-          ),
-        );
-        touch();
-      },
-      addSubtask: (taskId, title) => {
-        setTasks((prev) =>
-          prev.map((t) =>
-            t.id === taskId ? { ...t, subtasks: [...t.subtasks, { id: nextId("s"), title, done: false }] } : t,
-          ),
-        );
-        touch();
-      },
-      removeSubtask: (taskId, subtaskId) => {
-        setTasks((prev) =>
-          prev.map((t) => (t.id === taskId ? { ...t, subtasks: t.subtasks.filter((s) => s.id !== subtaskId) } : t)),
-        );
-        touch();
-      },
-      updateProject: (id, patch) => {
-        setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
-        touch();
-      },
-      deleteProject: (id) => {
-        setProjects((prev) => prev.filter((p) => p.id !== id));
-        setTasks((prev) => prev.filter((t) => t.projectId !== id));
-        touch();
-      },
-      markRead: (id) => setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n))),
-      markAllRead: () => setNotifications((prev) => prev.map((n) => ({ ...n, read: true }))),
-      addView: (name, filters) => setSavedViews((prev) => [...prev, { id: nextId("v"), name, filters }]),
-      renameView: (id, name) => setSavedViews((prev) => prev.map((v) => (v.id === id ? { ...v, name } : v))),
-      removeView: (id) => setSavedViews((prev) => prev.filter((v) => v.id !== id)),
-      removeMember: (id) => setTeamUsers((prev) => prev.filter((u) => u.id !== id)),
-      changeRole: (id, role) => setTeamUsers((prev) => prev.map((u) => (u.id === id ? { ...u, role } : u))),
+      deleteTask,
+      duplicateTask,
+      bulkUpdate,
+      bulkDelete,
+      addComment,
+      deleteComment,
+      toggleSubtask,
+      addSubtask,
+      removeSubtask,
+      updateProject,
+      deleteProject,
+      markRead,
+      markAllRead,
+      addView,
+      renameView,
+      removeView,
+      removeMember,
+      changeRole,
       openTaskId,
       openTask: setOpenTaskId,
       newTaskOpen,
-      setNewTaskOpen: (v, defaults) => {
-        setNewTaskDefaults(defaults ?? {});
-        setNewTaskOpenState(v);
-      },
+      setNewTaskOpen,
       newTaskDefaults,
       paletteOpen,
       setPaletteOpen,
@@ -349,8 +392,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     paletteOpen,
     aiOpen,
     patchTask,
-    touch,
-    logActivity,
+    createTask,
+    deleteTask,
+    duplicateTask,
+    bulkUpdate,
+    bulkDelete,
+    addComment,
+    deleteComment,
+    toggleSubtask,
+    addSubtask,
+    removeSubtask,
+    updateProject,
+    deleteProject,
+    markRead,
+    markAllRead,
+    addView,
+    renameView,
+    removeView,
+    removeMember,
+    changeRole,
+    setNewTaskOpen,
+    setAiOpen,
   ]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

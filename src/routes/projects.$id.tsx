@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AppShell } from "@/components/shell/AppShell";
 import { ProjectDetailView } from "@/components/views/ProjectDetailView";
 
 export const Route = createFileRoute("/projects/$id")({
@@ -8,9 +7,5 @@ export const Route = createFileRoute("/projects/$id")({
 
 function ProjectDetailPage() {
   const { id } = Route.useParams();
-  return (
-    <AppShell>
-      <ProjectDetailView projectId={id} />
-    </AppShell>
-  );
+  return <ProjectDetailView projectId={id} />;
 }

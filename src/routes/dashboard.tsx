@@ -1,6 +1,6 @@
-import { DashboardView } from '@/components/views/DashboardView';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute } from "@tanstack/react-router";
+import { DashboardView } from "@/components/views/DashboardView";
 
-export const Route = createFileRoute('/dashboard')({
+export const Route = createFileRoute("/dashboard")({
   component: DashboardView,
 });
