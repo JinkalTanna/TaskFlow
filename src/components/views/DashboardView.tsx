@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   AlertCircle,
@@ -6,9 +6,11 @@ import {
   Calendar as CalendarIcon,
   CheckCircle2,
   Clock,
+  Filter,
   FolderKanban,
   ListChecks,
   Plus,
+  Search,
   Sparkles,
   TrendingUp,
   Users,
@@ -26,11 +28,13 @@ import {
   Cell,
 } from "recharts";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PriorityBadge, StatusBadge, UserAvatar, ProgressBar } from "@/components/common/bits";
 import { useApp } from "@/lib/store";
 import { formatDate, formatShortDate, healthClasses, healthLabels, isOverdue, relativeTime } from "@/lib/format";
+import { toast } from "sonner";
 
 export function DashboardView() {
   const {
@@ -43,7 +47,12 @@ export function DashboardView() {
     setAiOpen,
     openTask,
     updateTask,
+    createTask,
   } = useApp();
+
+  const [taskTab, setTaskTab] = useState<"all" | "mine" | "in_progress" | "due_soon" | "completed">("all");
+  const [taskSearch, setTaskSearch] = useState("");
+  const [quickTitle, setQuickTitle] = useState("");
 
   const stats = useMemo(() => {
     const total = tasks.length;
@@ -204,6 +213,186 @@ export function DashboardView() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Dashboard Task Bar Widget */}
+      <Card className="border-border/80 bg-card shadow-xs">
+        <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <div className="grid size-6 place-items-center rounded bg-brand text-brand-foreground font-bold text-xs">
+                <ListChecks className="size-3.5" />
+              </div>
+              <CardTitle className="text-base font-semibold">Dashboard Task Bar</CardTitle>
+            </div>
+            <CardDescription className="text-xs">Quick access to workspace tasks and active tickets</CardDescription>
+          </div>
+
+          {/* Inline Quick Add */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!quickTitle.trim()) return;
+              const newTask = createTask({
+                title: quickTitle.trim(),
+                projectId: projects[0]?.id || "p-1",
+                status: "todo",
+                priority: "medium",
+                assigneeId: currentUser.id,
+                dueDate: new Date(Date.now() + 86400000).toISOString().split("T")[0] ?? null,
+              });
+              setQuickTitle("");
+              toast.success("Task added to dashboard task bar", { description: newTask.title });
+            }}
+            className="flex items-center gap-2 w-full sm:w-auto"
+          >
+            <div className="relative w-full sm:w-72">
+              <Input
+                value={quickTitle}
+                onChange={(e) => setQuickTitle(e.target.value)}
+                placeholder="+ Add task directly to dashboard…"
+                className="h-8 text-xs pr-8"
+              />
+              <Button type="submit" size="icon" variant="ghost" className="absolute right-0.5 top-0.5 size-7 text-brand">
+                <Plus className="size-3.5" />
+              </Button>
+            </div>
+          </form>
+        </CardHeader>
+
+        <CardContent className="space-y-3">
+          {/* Tabs & Search Filter Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              {[
+                { id: "all", label: "All Tasks", count: tasks.length },
+                { id: "mine", label: "Assigned to Me", count: tasks.filter((t) => t.assigneeId === currentUser.id).length },
+                { id: "in_progress", label: "In Progress", count: tasks.filter((t) => t.status === "in_progress").length },
+                { id: "due_soon", label: "Due Soon", count: tasks.filter((t) => t.dueDate && t.status !== "completed").length },
+                { id: "completed", label: "Completed", count: tasks.filter((t) => t.status === "completed").length },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTaskTab(tab.id as typeof taskTab)}
+                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                    taskTab === tab.id
+                      ? "bg-brand text-brand-foreground shadow-xs"
+                      : "bg-surface text-muted-foreground hover:bg-accent hover:text-foreground"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] ${
+                      taskTab === tab.id ? "bg-brand-foreground/20 text-brand-foreground" : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full sm:w-48">
+              <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={taskSearch}
+                onChange={(e) => setTaskSearch(e.target.value)}
+                placeholder="Search task bar…"
+                className="h-7 pl-8 text-xs"
+              />
+            </div>
+          </div>
+
+          {/* Task Bar Table */}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-border bg-surface text-muted-foreground">
+                <tr>
+                  <th className="w-8 py-2 px-2"></th>
+                  <th className="w-20 py-2 px-2 font-mono">Key</th>
+                  <th className="py-2 px-2 font-medium">Task Title</th>
+                  <th className="py-2 px-2 font-medium">Project</th>
+                  <th className="py-2 px-2 font-medium">Status</th>
+                  <th className="py-2 px-2 font-medium">Priority</th>
+                  <th className="py-2 px-2 font-medium">Assignee</th>
+                  <th className="py-2 px-2 font-medium">Due Date</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {tasks.filter((t) => {
+                  if (taskTab === "mine") return t.assigneeId === currentUser.id;
+                  if (taskTab === "in_progress") return t.status === "in_progress";
+                  if (taskTab === "due_soon") return t.dueDate && t.status !== "completed";
+                  if (taskTab === "completed") return t.status === "completed";
+                  return true;
+                }).filter((t) => {
+                  if (!taskSearch.trim()) return true;
+                  const q = taskSearch.trim().toLowerCase();
+                  return t.title.toLowerCase().includes(q) || t.key.toLowerCase().includes(q);
+                }).length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-8 text-center text-muted-foreground">
+                      No matching tasks in dashboard task bar.
+                    </td>
+                  </tr>
+                ) : (
+                  tasks
+                    .filter((t) => {
+                      if (taskTab === "mine") return t.assigneeId === currentUser.id;
+                      if (taskTab === "in_progress") return t.status === "in_progress";
+                      if (taskTab === "due_soon") return t.dueDate && t.status !== "completed";
+                      if (taskTab === "completed") return t.status === "completed";
+                      return true;
+                    })
+                    .filter((t) => {
+                      if (!taskSearch.trim()) return true;
+                      const q = taskSearch.trim().toLowerCase();
+                      return t.title.toLowerCase().includes(q) || t.key.toLowerCase().includes(q);
+                    })
+                    .slice(0, 8)
+                    .map((t) => {
+                      const proj = projects.find((p) => p.id === t.projectId);
+                      const assignee = users.find((u) => u.id === t.assigneeId);
+                      const isLate = isOverdue(t.dueDate, t.status);
+                      return (
+                        <tr
+                          key={t.id}
+                          onClick={() => openTask(t.id)}
+                          className="group cursor-pointer transition-colors hover:bg-surface/80"
+                        >
+                          <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
+                            <Checkbox
+                              checked={t.status === "completed"}
+                              onCheckedChange={(v) => {
+                                updateTask(t.id, { status: v ? "completed" : "todo" });
+                              }}
+                            />
+                          </td>
+                          <td className="py-2 px-2 font-mono text-[11px] text-muted-foreground">{t.key}</td>
+                          <td className="py-2 px-2 font-medium text-foreground group-hover:text-brand transition-colors truncate max-w-[280px]">
+                            {t.title}
+                          </td>
+                          <td className="py-2 px-2 text-muted-foreground truncate max-w-[120px]">{proj?.name ?? "—"}</td>
+                          <td className="py-2 px-2"><StatusBadge status={t.status} /></td>
+                          <td className="py-2 px-2"><PriorityBadge priority={t.priority} /></td>
+                          <td className="py-2 px-2">
+                            <div className="flex items-center gap-1.5">
+                              <UserAvatar user={assignee} size="xs" />
+                              <span className="text-muted-foreground truncate max-w-[90px]">{assignee?.name ?? "Unassigned"}</span>
+                            </div>
+                          </td>
+                          <td className="py-2 px-2 whitespace-nowrap text-muted-foreground">
+                            <span className={isLate ? "font-semibold text-danger" : ""}>{formatShortDate(t.dueDate)}</span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Main Grid: Charts & Urgent Queue */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

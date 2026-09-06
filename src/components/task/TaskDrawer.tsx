@@ -60,13 +60,11 @@ export function TaskDrawer() {
   const project = task ? projects.find((p) => p.id === task.projectId) : null;
   const assignee = task ? users.find((u) => u.id === task.assigneeId) : null;
 
-  if (!task) {
-    return null;
-  }
+  const completedSubtasks = task?.subtasks.filter((s) => s.done).length ?? 0;
 
   const handleAddSubtask = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSubtaskTitle.trim()) return;
+    if (!task || !newSubtaskTitle.trim()) return;
     addSubtask(task.id, newSubtaskTitle.trim());
     setNewSubtaskTitle("");
     toast.success("Subtask added");
@@ -74,13 +72,14 @@ export function TaskDrawer() {
 
   const handleAddComment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCommentBody.trim()) return;
+    if (!task || !newCommentBody.trim()) return;
     addComment(task.id, newCommentBody.trim());
     setNewCommentBody("");
     toast.success("Comment posted");
   };
 
   const toggleLabel = (label: string) => {
+    if (!task) return;
     const current = task.labels || [];
     const next = current.includes(label)
       ? current.filter((l) => l !== label)
@@ -93,14 +92,13 @@ export function TaskDrawer() {
     toast.success("Task link copied to clipboard");
   };
 
-  const completedSubtasks = task.subtasks.filter((s) => s.done).length;
-
   return (
-    <Sheet open={!!openTaskId} onOpenChange={(open) => !open && openTask(null)}>
-      <SheetContent
-        side="right"
-        className="w-full sm:max-w-xl overflow-y-auto p-0 border-l border-border bg-background"
-      >
+    <Sheet open={!!openTaskId && !!task} onOpenChange={(open) => !open && openTask(null)}>
+      {task && (
+        <SheetContent
+          side="right"
+          className="w-full sm:max-w-xl overflow-y-auto p-0 border-l border-border bg-background"
+        >
         <div className="sticky top-0 z-20 flex items-center justify-between border-b border-border bg-background/95 backdrop-blur px-6 py-3.5">
           <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground">
             <span className="font-semibold text-foreground">{task.key}</span>
@@ -427,6 +425,7 @@ export function TaskDrawer() {
           </div>
         </div>
       </SheetContent>
+      )}
     </Sheet>
   );
 }

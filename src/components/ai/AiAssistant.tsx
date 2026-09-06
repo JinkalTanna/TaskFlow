@@ -65,55 +65,60 @@ export function AiAssistant() {
     if (!textToSend) setInput("");
     setLoading(true);
 
-    // Contextual AI simulation that inspects real store state
-    setTimeout(() => {
-      const activeProjects = projects.filter((p) => p.status === "active");
-      const completedTasks = tasks.filter((t) => t.status === "completed").length;
-      const inProgressTasks = tasks.filter((t) => t.status === "in_progress").length;
-      const urgentTasks = tasks.filter((t) => t.priority === "urgent" && t.status !== "completed");
-      const overdueTasks = tasks.filter(
-        (t) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "completed",
-      );
+    // Contextual AI simulation that inspects real store state immediately
+    const activeProjects = projects.filter((p) => p.status === "active");
+    const completedTasks = tasks.filter((t) => t.status === "completed").length;
+    const inProgressTasks = tasks.filter((t) => t.status === "in_progress").length;
+    const urgentTasks = tasks.filter((t) => t.priority === "urgent" && t.status !== "completed");
+    const overdueTasks = tasks.filter(
+      (t) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "completed",
+    );
 
-      let responseText = "";
-      let actionable:
-        | { title: string; priority: "high" | "medium" | "low"; projectId?: string | undefined }[]
-        | undefined = undefined;
+    let responseText = "";
+    let actionable:
+      | { title: string; priority: "high" | "medium" | "low"; projectId?: string | undefined }[]
+      | undefined = undefined;
 
-      const lower = text.toLowerCase();
-      if (lower.includes("sprint") || lower.includes("status")) {
-        responseText = `### 🚀 Workspace & Sprint Summary\n\n• **Active Projects**: ${activeProjects.length} (${activeProjects.map((p) => p.name).join(", ")})\n• **Tasks in Progress**: ${inProgressTasks}\n• **Completed Tasks**: ${completedTasks} of ${tasks.length} (${Math.round((completedTasks / (tasks.length || 1)) * 100)}% overall completion)\n• **Urgent Tasks**: ${urgentTasks.length}\n\n**Recommendation**: Overall sprint velocity is healthy. Focus on closing ${urgentTasks.length > 0 && urgentTasks[0] ? urgentTasks[0].title : "in-review items"} first.`;
-      } else if (lower.includes("risk") || lower.includes("blocker") || lower.includes("overdue")) {
-        responseText = `### ⚠️ Risk & Blocker Assessment\n\n• **Overdue Tasks**: ${overdueTasks.length}\n${overdueTasks.slice(0, 3).map((t) => `  - **${t.key}**: ${t.title} (Due: ${t.dueDate})`).join("\n") || "  - No critical overdue items."}\n• **Urgent Non-completed Tasks**: ${urgentTasks.length}\n\n**Action Plan**: Re-assign overloaded tickets or reduce scope on milestone targets.`;
-      } else if (lower.includes("breakdown") || lower.includes("task") || lower.includes("milestone")) {
-        responseText = `### 🎯 Suggested Task Breakdown\n\nHere are actionable sub-items based on current project goals:`;
-        actionable = [
-          { title: "Review UI/UX prototype & design system specs", priority: "high", projectId: projects[0]?.id },
-          { title: "Conduct performance audit on heavy data tables", priority: "medium", projectId: projects[0]?.id },
-          { title: "Prepare release notes & automated changelog", priority: "low", projectId: projects[0]?.id },
-        ];
-      } else if (lower.includes("team") || lower.includes("workload")) {
-        const teamBreakdown = users.map((u) => {
-          const userTasks = tasks.filter((t) => t.assigneeId === u.id && t.status !== "completed");
-          return `• **${u.name}** (${u.role}): ${userTasks.length} active tasks`;
-        }).join("\n");
-        responseText = `### 👥 Team Workload Distribution\n\n${teamBreakdown}\n\n*Workload is currently well-balanced across active contributors.*`;
-      } else {
-        responseText = `I analyzed your workspace (${tasks.length} total tasks across ${projects.length} projects). All systems and local pipelines are running smoothly. Let me know if you'd like me to generate a new task, re-order priority queues, or synthesize project health reports!`;
-      }
+    const lower = text.toLowerCase();
+    if (lower.includes("sprint") || lower.includes("status") || lower.includes("briefing")) {
+      responseText = `### 🚀 Workspace & Sprint Briefing\n\n• **Active Projects**: ${activeProjects.length} (${activeProjects.map((p) => p.name).join(", ")})\n• **Tasks in Progress**: ${inProgressTasks}\n• **Completed Tasks**: ${completedTasks} of ${tasks.length} (${Math.round((completedTasks / (tasks.length || 1)) * 100)}% overall completion)\n• **Urgent Tasks**: ${urgentTasks.length}\n• **Overdue Tasks**: ${overdueTasks.length}\n\n**Recommendation**: Overall sprint velocity is healthy. Focus on closing ${urgentTasks.length > 0 && urgentTasks[0] ? urgentTasks[0].title : "in-review items"} first.`;
+      actionable = [
+        { title: "Review critical sprint blockers with team", priority: "high", projectId: projects[0]?.id },
+        { title: "Verify deployment pipeline & test coverage", priority: "medium", projectId: projects[0]?.id },
+      ];
+    } else if (lower.includes("risk") || lower.includes("blocker") || lower.includes("overdue")) {
+      responseText = `### ⚠️ Risk & Blocker Assessment\n\n• **Overdue Tasks**: ${overdueTasks.length}\n${overdueTasks.slice(0, 3).map((t) => `  - **${t.key}**: ${t.title} (Due: ${t.dueDate})`).join("\n") || "  - No critical overdue items."}\n• **Urgent Non-completed Tasks**: ${urgentTasks.length}\n\n**Action Plan**: Re-assign overloaded tickets or reduce scope on milestone targets.`;
+      actionable = [
+        { title: "Reallocate overdue task assignments", priority: "high", projectId: projects[0]?.id },
+      ];
+    } else if (lower.includes("breakdown") || lower.includes("task") || lower.includes("milestone")) {
+      responseText = `### 🎯 Suggested Task Breakdown\n\nHere are actionable sub-items based on current project goals:`;
+      actionable = [
+        { title: "Review UI/UX prototype & design system specs", priority: "high", projectId: projects[0]?.id },
+        { title: "Conduct performance audit on heavy data tables", priority: "medium", projectId: projects[0]?.id },
+        { title: "Prepare release notes & automated changelog", priority: "low", projectId: projects[0]?.id },
+      ];
+    } else if (lower.includes("team") || lower.includes("workload")) {
+      const teamBreakdown = users.map((u) => {
+        const userTasks = tasks.filter((t) => t.assigneeId === u.id && t.status !== "completed");
+        return `• **${u.name}** (${u.role}): ${userTasks.length} active tasks`;
+      }).join("\n");
+      responseText = `### 👥 Team Workload Distribution\n\n${teamBreakdown}\n\n*Workload is currently well-balanced across active contributors.*`;
+    } else {
+      responseText = `I analyzed your workspace (${tasks.length} total tasks across ${projects.length} projects). All systems and local pipelines are running smoothly. Let me know if you'd like me to generate a new task, re-order priority queues, or synthesize project health reports!`;
+    }
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `ai-${Date.now()}`,
-          sender: "ai",
-          text: responseText,
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          actionableTasks: actionable,
-        },
-      ]);
-      setLoading(false);
-    }, 700);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `ai-${Date.now()}`,
+        sender: "ai",
+        text: responseText,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        actionableTasks: actionable,
+      },
+    ]);
+    setLoading(false);
   };
 
   const addAiTask = (taskItem: { title: string; priority: "high" | "medium" | "low"; projectId?: string | undefined }) => {
