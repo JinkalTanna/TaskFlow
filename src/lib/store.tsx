@@ -83,6 +83,7 @@ interface AppState {
   renameView: (id: string, name: string) => void;
   removeView: (id: string) => void;
   // team
+  addMember: (name: string, email: string, role: User["role"], title?: string) => User;
   removeMember: (id: string) => void;
   changeRole: (id: string, role: User["role"]) => void;
   // ui
@@ -320,6 +321,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const addView = useCallback((name: string, filters: SavedView["filters"]) => setSavedViews((prev) => [...prev, { id: nextId("v"), name, filters }]), []);
   const renameView = useCallback((id: string, name: string) => setSavedViews((prev) => prev.map((v) => (v.id === id ? { ...v, name } : v))), []);
   const removeView = useCallback((id: string) => setSavedViews((prev) => prev.filter((v) => v.id !== id)), []);
+  const addMember = useCallback((name: string, email: string, role: User["role"], title?: string) => {
+    const colors = ["#F59E0B", "#3B82F6", "#10B981", "#8B5CF6", "#EC4899", "#6366F1"];
+    const initials = (name.trim() || email.split("@")[0]).split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2) || "U";
+    const newUser: User = {
+      id: nextId("u"),
+      name: name.trim() || email.split("@")[0],
+      email: email.trim(),
+      initials,
+      role: role || "Member",
+      title: title?.trim() || "Team Member",
+      presence: "online",
+      timezone: "UTC",
+      color: colors[Math.floor(Math.random() * colors.length)],
+    };
+    setTeamUsers((prev) => [...prev, newUser]);
+    touch();
+    return newUser;
+  }, [touch]);
   const removeMember = useCallback((id: string) => setTeamUsers((prev) => prev.filter((u) => u.id !== id)), []);
   const changeRole = useCallback((id: string, role: User["role"]) => setTeamUsers((prev) => prev.map((u) => (u.id === id ? { ...u, role } : u))), []);
 
@@ -362,6 +381,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addView,
       renameView,
       removeView,
+      addMember,
       removeMember,
       changeRole,
       openTaskId,
@@ -409,6 +429,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     addView,
     renameView,
     removeView,
+    addMember,
     removeMember,
     changeRole,
     setNewTaskOpen,

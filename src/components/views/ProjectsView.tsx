@@ -44,6 +44,7 @@ export function ProjectsView() {
   const navigate = useNavigate();
   const { projects, tasks, users, currentUser, updateProject, deleteProject } = useApp();
   const [filterHealth, setFilterHealth] = useState<string>("all");
+  const [filterStatus, setFilterStatus] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [newDialogOpen, setNewDialogOpen] = useState(false);
 
@@ -54,6 +55,7 @@ export function ProjectsView() {
   const [newHealth, setNewHealth] = useState<ProjectHealth>("on_track");
 
   const filteredProjects = projects.filter((p) => {
+    if (filterStatus !== "all" && p.status !== filterStatus) return false;
     if (filterHealth !== "all" && p.health !== filterHealth) return false;
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -189,7 +191,7 @@ export function ProjectsView() {
 
       {/* Filter toolbar */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3 shadow-xs">
-        <div className="relative min-w-[220px] flex-1">
+        <div className="relative min-w-[200px] flex-1">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
           <Input
             value={search}
@@ -198,6 +200,19 @@ export function ProjectsView() {
             className="h-8 pl-8 text-xs bg-surface/50"
           />
         </div>
+
+        <Select value={filterStatus} onValueChange={setFilterStatus}>
+          <SelectTrigger className="h-8 w-auto min-w-[130px] text-xs bg-surface/50">
+            <SelectValue placeholder="Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Statuses</SelectItem>
+            <SelectItem value="active">Ongoing / Active</SelectItem>
+            <SelectItem value="planning">Planning</SelectItem>
+            <SelectItem value="completed">Completed</SelectItem>
+            <SelectItem value="on_hold">On Hold</SelectItem>
+          </SelectContent>
+        </Select>
 
         <Select value={filterHealth} onValueChange={setFilterHealth}>
           <SelectTrigger className="h-8 w-auto min-w-[130px] text-xs bg-surface/50">
@@ -213,75 +228,130 @@ export function ProjectsView() {
       </div>
 
       {/* Projects Grid */}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-        {filteredProjects.map((p) => {
-          const projTasks = tasks.filter((t) => t.projectId === p.id);
-          const completedTasks = projTasks.filter((t) => t.status === "completed").length;
-          const percent =
-            projTasks.length > 0 ? Math.round((completedTasks / projTasks.length) * 100) : 0;
-          const members = users.filter((u) => p.memberIds.includes(u.id));
+      {filteredProjects.length === 0 ? (
+        <div className="py-16 text-center rounded-xl border border-dashed border-border bg-card">
+          <p className="text-sm font-medium text-foreground">No projects match the selected filter</p>
+          <p className="text-xs text-muted-foreground mt-1">Try clearing your filters or creating a new project.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {filteredProjects.map((p) => {
+            const projTasks = tasks.filter((t) => t.projectId === p.id);
+            const completedTasks = projTasks.filter((t) => t.status === "completed").length;
+            const percent =
+              projTasks.length > 0 ? Math.round((completedTasks / projTasks.length) * 100) : 0;
+            const members = users.filter((u) => p.memberIds.includes(u.id));
 
-          return (
-            <div
-              key={p.id}
-              onClick={() => navigate({ to: "/projects/$id", params: { id: p.id } })}
-              className="group flex cursor-pointer flex-col justify-between rounded-xl border border-border bg-card p-5 shadow-xs transition-all hover:border-brand/40 hover:shadow-md"
-            >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand text-xs font-bold">
-                      {p.key}
-                    </span>
-                    <div>
-                      <h2 className="text-sm font-semibold text-foreground group-hover:text-brand transition-colors">
-                        {p.name}
-                      </h2>
-                      <span className="text-[11px] text-muted-foreground">
-                        {p.startDate ? formatShortDate(p.startDate) : ""} –{" "}
-                        {p.dueDate ? formatShortDate(p.dueDate) : ""}
+            return (
+              <div
+                key={p.id}
+                onClick={() => navigate({ to: "/projects/$id", params: { id: p.id } })}
+                className="group flex cursor-pointer flex-col justify-between rounded-xl border border-border bg-card p-5 shadow-xs transition-all hover:border-brand/40 hover:shadow-md"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand text-xs font-bold">
+                        {p.key}
                       </span>
+                      <div>
+                        <h2 className="text-sm font-semibold text-foreground group-hover:text-brand transition-colors">
+                          {p.name}
+                        </h2>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <span className="text-[11px] text-muted-foreground">
+                            {p.startDate ? formatShortDate(p.startDate) : ""} –{" "}
+                            {p.dueDate ? formatShortDate(p.dueDate) : ""}
+                          </span>
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground capitalize">
+                            {p.status.replace("_", " ")}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${healthClasses(
+                          p.health,
+                        )}`}
+                      >
+                        <span className="size-1.5 rounded-full bg-current" />
+                        {healthLabels[p.health]}
+                      </span>
+
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                          <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground">
+                            <MoreVertical className="size-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onSelect={() => navigate({ to: "/projects/$id", params: { id: p.id } })}
+                          >
+                            View Details
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              updateProject(p.id, { status: "active" });
+                              toast.success(`Project ${p.name} set to Ongoing/Active`);
+                            }}
+                          >
+                            Mark as Ongoing / Active
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              updateProject(p.id, { status: "completed" });
+                              toast.success(`Project ${p.name} marked as Completed`);
+                            }}
+                          >
+                            Mark as Completed
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="text-danger focus:text-danger"
+                            onSelect={() => {
+                              deleteProject(p.id);
+                              toast.success(`Project ${p.name} deleted`);
+                            }}
+                          >
+                            Delete Project
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
 
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${healthClasses(
-                      p.health,
-                    )}`}
-                  >
-                    <span className="size-1.5 rounded-full bg-current" />
-                    {healthLabels[p.health]}
-                  </span>
+                  <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                    {p.description}
+                  </p>
                 </div>
 
-                <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
-                  {p.description}
-                </p>
-              </div>
+                <div className="space-y-3 pt-4 mt-2 border-t border-border/60">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-muted-foreground font-medium">Progress</span>
+                      <span className="font-semibold text-foreground">
+                        {completedTasks}/{projTasks.length} tasks ({percent}%)
+                      </span>
+                    </div>
+                    <ProgressBar value={percent} className="h-1.5" />
+                  </div>
 
-              <div className="space-y-3 pt-4 mt-2 border-t border-border/60">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-muted-foreground font-medium">Progress</span>
-                    <span className="font-semibold text-foreground">
-                      {completedTasks}/{projTasks.length} tasks ({percent}%)
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
+                    <AvatarStack users={members} max={3} />
+                    <span className="flex items-center gap-1 font-medium text-foreground">
+                      <CheckCircle2 className="size-3.5 text-success" />
+                      {p.milestones.filter((m) => m.done).length}/{p.milestones.length} milestones
                     </span>
                   </div>
-                  <ProgressBar value={percent} className="h-1.5" />
-                </div>
-
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
-                  <AvatarStack users={members} max={3} />
-                  <span className="flex items-center gap-1 font-medium text-foreground">
-                    <CheckCircle2 className="size-3.5 text-success" />
-                    {p.milestones.filter((m) => m.done).length}/{p.milestones.length} milestones
-                  </span>
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

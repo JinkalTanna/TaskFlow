@@ -13,15 +13,17 @@ import {
   startOfWeek,
   subMonths,
 } from "date-fns";
-import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, Clock } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, Clock, CalendarDays } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PriorityBadge, UserAvatar } from "@/components/common/bits";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { PriorityBadge, StatusBadge, UserAvatar } from "@/components/common/bits";
 import { useApp } from "@/lib/store";
 import { formatShortDate, isOverdue } from "@/lib/format";
 
 export function CalendarView() {
   const { tasks, openTask, setNewTaskOpen, users } = useApp();
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
 
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(monthStart);
@@ -39,6 +41,10 @@ export function CalendarView() {
     .sort((a, b) => (a.dueDate! > b.dueDate! ? 1 : -1))
     .slice(0, 6);
 
+  const selectedDateTasks = selectedDate
+    ? tasks.filter((t) => t.dueDate && isSameDay(parseISO(t.dueDate), selectedDate))
+    : [];
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -46,7 +52,7 @@ export function CalendarView() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Calendar</h1>
           <p className="text-xs text-muted-foreground">
-            Schedule, milestone deadlines, and timeline overview
+            Schedule, milestone deadlines, and timeline overview (click any date to view/add tasks)
           </p>
         </div>
 
@@ -97,7 +103,8 @@ export function CalendarView() {
               return (
                 <div
                   key={day.toISOString()}
-                  className={`min-h-[105px] p-2 flex flex-col justify-between transition-colors ${
+                  onClick={() => setSelectedDate(day)}
+                  className={`group relative min-h-[105px] p-2 flex flex-col justify-between cursor-pointer transition-colors hover:bg-accent/40 ${
                     !isCurrentMonth ? "bg-muted/20 text-muted-foreground/50" : "bg-card"
                   } ${isCurrentDay ? "bg-brand/5 ring-1 ring-inset ring-brand/30" : ""}`}
                 >
@@ -109,11 +116,25 @@ export function CalendarView() {
                     >
                       {format(day, "d")}
                     </span>
-                    {dayTasks.length > 0 && (
-                      <span className="text-[10px] text-muted-foreground font-mono">
-                        {dayTasks.length} {dayTasks.length === 1 ? "task" : "tasks"}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1">
+                      {dayTasks.length > 0 && (
+                        <span className="text-[10px] text-muted-foreground font-mono">
+                          {dayTasks.length} {dayTasks.length === 1 ? "task" : "tasks"}
+                        </span>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-5 opacity-0 group-hover:opacity-100 transition-opacity p-0"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setNewTaskOpen(true, { dueDate: format(day, "yyyy-MM-dd") });
+                        }}
+                        title="Add task for this date"
+                      >
+                        <Plus className="size-3 text-muted-foreground hover:text-foreground" />
+                      </Button>
+                    </div>
                   </div>
 
                   <div className="mt-1.5 space-y-1 flex-1">
@@ -121,7 +142,10 @@ export function CalendarView() {
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => openTask(t.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openTask(t.id);
+                        }}
                         className="w-full text-left truncate rounded bg-muted/60 hover:bg-accent px-1.5 py-0.5 text-[10px] font-medium text-foreground transition-colors flex items-center gap-1 border border-border/40"
                       >
                         <span
@@ -186,6 +210,74 @@ export function CalendarView() {
           </div>
         </div>
       </div>
+
+      {/* Selected Date Modal */}
+      <Dialog open={!!selectedDate} onOpenChange={(o) => !o && setSelectedDate(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <CalendarDays className="size-5 text-brand" />
+              {selectedDate ? format(selectedDate, "EEEE, MMMM d, yyyy") : ""}
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Scheduled Tasks ({selectedDateTasks.length})
+              </h3>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs gap-1"
+                onClick={() => {
+                  if (selectedDate) {
+                    const formattedDate = format(selectedDate, "yyyy-MM-dd");
+                    setSelectedDate(null);
+                    setNewTaskOpen(true, { dueDate: formattedDate });
+                  }
+                }}
+              >
+                <Plus className="size-3.5" /> Add Task
+              </Button>
+            </div>
+
+            <div className="max-h-[260px] overflow-y-auto space-y-2 pr-1">
+              {selectedDateTasks.length === 0 ? (
+                <div className="py-8 text-center text-xs text-muted-foreground border border-dashed border-border rounded-lg">
+                  No tasks assigned for this date yet.
+                </div>
+              ) : (
+                selectedDateTasks.map((t) => (
+                  <div
+                    key={t.id}
+                    onClick={() => {
+                      setSelectedDate(null);
+                      openTask(t.id);
+                    }}
+                    className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface/50 p-2.5 text-xs hover:bg-surface hover:border-brand/40 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-medium text-foreground block truncate">{t.title}</span>
+                      <span className="font-mono text-[10px] text-muted-foreground">{t.key}</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <PriorityBadge priority={t.priority} />
+                      <StatusBadge status={t.status} />
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSelectedDate(null)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

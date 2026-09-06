@@ -255,10 +255,13 @@ function MemberCard({ user, taskCount, completedCount, overdueCount, maxTasks }:
 }
 
 export function TeamView() {
-  const { users, tasks, currentUser } = useApp();
+  const { users, tasks, currentUser, addMember } = useApp();
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteTitle, setInviteTitle] = useState("");
   const [inviteRole, setInviteRole] = useState<MemberRole>("Member");
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
 
   const maxTasks = Math.max(
     1,
@@ -271,6 +274,8 @@ export function TeamView() {
     admins: users.filter((u) => u.role === "Admin" || u.role === "Owner").length,
   };
 
+  const selectedUserTasks = selectedUser ? tasks.filter((t) => t.assigneeId === selectedUser.id) : [];
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -280,7 +285,7 @@ export function TeamView() {
         actions={
           <Button onClick={() => setInviteOpen(true)} className="gap-1.5">
             <UserPlus className="size-4" />
-            Invite Member
+            Add Team Member
           </Button>
         }
       />
@@ -309,7 +314,7 @@ export function TeamView() {
           description="Invite your team to start collaborating on projects and tasks."
           action={
             <Button onClick={() => setInviteOpen(true)} className="gap-1.5">
-              <UserPlus className="size-4" /> Invite Member
+              <UserPlus className="size-4" /> Add Team Member
             </Button>
           }
         />
@@ -324,34 +329,57 @@ export function TeamView() {
               (t) => t.dueDate && t.dueDate < now && t.status !== "completed",
             ).length;
             return (
-              <MemberCard
+              <div
                 key={user.id}
-                user={user}
-                taskCount={open}
-                completedCount={completed}
-                overdueCount={overdue}
-                maxTasks={maxTasks}
-              />
+                onClick={() => setSelectedUser(user)}
+                className="cursor-pointer transition-transform hover:scale-[1.01]"
+              >
+                <MemberCard
+                  user={user}
+                  taskCount={open}
+                  completedCount={completed}
+                  overdueCount={overdue}
+                  maxTasks={maxTasks}
+                />
+              </div>
             );
           })}
         </div>
       )}
 
-      {/* Invite dialog */}
+      {/* Add / Invite dialog */}
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Invite team member</DialogTitle>
+            <DialogTitle>Add Team Member</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="invite-name">Full Name</Label>
+              <Input
+                id="invite-name"
+                placeholder="e.g. Alex Morgan"
+                value={inviteName}
+                onChange={(e) => setInviteName(e.target.value)}
+              />
+            </div>
             <div className="space-y-2">
               <Label htmlFor="invite-email">Email address</Label>
               <Input
                 id="invite-email"
                 type="email"
-                placeholder="colleague@example.com"
+                placeholder="alex@example.com"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="invite-title">Job Title</Label>
+              <Input
+                id="invite-title"
+                placeholder="e.g. Frontend Engineer"
+                value={inviteTitle}
+                onChange={(e) => setInviteTitle(e.target.value)}
               />
             </div>
             <div className="space-y-2">
@@ -374,14 +402,57 @@ export function TeamView() {
             </Button>
             <Button
               onClick={() => {
-                if (!inviteEmail.trim()) return;
-                toast.success(`Invitation sent to ${inviteEmail}`);
+                if (!inviteEmail.trim()) {
+                  toast.error("Please provide an email address");
+                  return;
+                }
+                const newM = addMember(inviteName, inviteEmail, inviteRole, inviteTitle);
+                toast.success(`Team member ${newM.name} added successfully!`);
+                setInviteName("");
                 setInviteEmail("");
+                setInviteTitle("");
                 setInviteOpen(false);
               }}
               className="gap-1.5"
             >
-              <Mail className="size-4" /> Send invite
+              <UserPlus className="size-4" /> Add Member
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Member Tasks Dialog */}
+      <Dialog open={!!selectedUser} onOpenChange={(o) => !o && setSelectedUser(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-3">
+              {selectedUser && <UserAvatar user={selectedUser} size="md" showPresence />}
+              <div>
+                <span className="font-bold">{selectedUser?.name}</span>
+                <span className="block text-xs font-normal text-muted-foreground">{selectedUser?.title} · {selectedUser?.role}</span>
+              </div>
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Assigned Tasks ({selectedUserTasks.length})
+            </h4>
+            <div className="max-h-[300px] overflow-y-auto space-y-2 pr-1">
+              {selectedUserTasks.length === 0 ? (
+                <p className="py-6 text-center text-xs text-muted-foreground">No tasks assigned to this member.</p>
+              ) : (
+                selectedUserTasks.map((t) => (
+                  <div key={t.id} className="flex items-center justify-between rounded-lg border border-border bg-card p-2.5 text-xs">
+                    <span className="font-medium text-foreground truncate">{t.title}</span>
+                    <span className="font-mono text-[10px] text-muted-foreground uppercase">{t.status.replace("_", " ")}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSelectedUser(null)}>
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>
