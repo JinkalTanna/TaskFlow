@@ -257,7 +257,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               T
             </span>
             {!collapsed && (
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">TaskFlow Pro</span>
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">TaskFlow</span>
             )}
             <Button
               variant="ghost"
@@ -291,7 +291,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </SheetTrigger>
                 <SheetContent side="left" className="w-72 bg-sidebar p-0">
                   <SheetHeader className="border-b border-sidebar-border px-4 py-3">
-                    <SheetTitle className="text-sm">TaskFlow Pro</SheetTitle>
+                    <SheetTitle className="text-sm">TaskFlow</SheetTitle>
                   </SheetHeader>
                   <div className="flex h-full flex-col">
                     <SidebarBody collapsed={false} onNavigate={() => setMobileNavOpen(false)} />
@@ -310,7 +310,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </button>
               </div>
 
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold md:hidden">TaskFlow Pro</span>
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold md:hidden">TaskFlow</span>
 
               <div className="flex shrink-0 items-center gap-1">
                 <SyncIndicator />

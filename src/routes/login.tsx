@@ -58,7 +58,7 @@ function LoginPage() {
           <div className="grid size-9 place-items-center rounded-xl bg-brand text-brand-foreground font-bold text-lg shadow-lg">
             T
           </div>
-          <span className="text-lg font-semibold text-amber-100 tracking-tight">TaskFlow Pro</span>
+          <span className="text-lg font-semibold text-amber-100 tracking-tight">TaskFlow</span>
         </div>
 
         {/* Central brand copy */}
@@ -111,7 +111,7 @@ function LoginPage() {
           <div className="grid size-8 place-items-center rounded-xl bg-brand text-brand-foreground font-bold shadow">
             T
           </div>
-          <span className="text-base font-semibold tracking-tight">TaskFlow Pro</span>
+          <span className="text-base font-semibold tracking-tight">TaskFlow</span>
         </div>
 
         <div className="mx-auto w-full max-w-sm space-y-7">

@@ -10,7 +10,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
+import { reportAppError } from "../lib/error-reporting";
 
 function NotFoundComponent() {
   return (
@@ -38,7 +38,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    reportAppError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
   return (
@@ -77,14 +77,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "TaskFlow Pro — Smart Task & Project Management System" },
-      { name: "description", content: "TaskFlow Pro is a modern, smart task and project management application built for high-performing teams." },
+      { title: "TaskFlow — Smart Task & Project Management System" },
+      { name: "description", content: "TaskFlow is a modern, smart task and project management application built for high-performing teams." },
       { name: "author", content: "TaskFlow Studio" },
-      { property: "og:title", content: "TaskFlow Pro — Smart Task & Project Management System" },
-      { property: "og:description", content: "TaskFlow Pro is a modern, smart task and project management application built for high-performing teams." },
+      { property: "og:title", content: "TaskFlow — Smart Task & Project Management System" },
+      { property: "og:description", content: "TaskFlow is a modern, smart task and project management application built for high-performing teams." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
+      { name: "twitter:site", content: "@TaskFlow" },
     ],
     links: [
       {

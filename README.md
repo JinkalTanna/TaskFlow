@@ -1,6 +1,6 @@
-# TaskFlow Pro — Smart Task & Project Management System
+# TaskFlow — Smart Task & Project Management System
 
-**TaskFlow Pro** is a modern, high-performance SaaS project management frontend built with **React 18**, **TanStack Start / TanStack Router**, **TypeScript**, and **Tailwind CSS**.
+**TaskFlow** is a modern, high-performance SaaS project management frontend built with **React 18**, **TanStack Start / TanStack Router**, **TypeScript**, and **Tailwind CSS**.
 
 It features the signature **"Sunlit Amber"** design system — warm cream backgrounds, rich typography, and amber accents for a focused, calm working experience.
 

@@ -33,7 +33,7 @@ function ForgotPasswordPage() {
             <div className="grid size-9 place-items-center rounded-xl bg-brand text-brand-foreground font-bold text-lg shadow">
               T
             </div>
-            <span className="text-lg font-semibold tracking-tight">TaskFlow Pro</span>
+            <span className="text-lg font-semibold tracking-tight">TaskFlow</span>
           </div>
         </div>
 
