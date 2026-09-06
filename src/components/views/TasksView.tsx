@@ -192,10 +192,6 @@ export function TasksView() {
               <ListIcon className="size-3.5" /> List
             </button>
           </div>
-
-          <Button onClick={() => setNewTaskOpen(true)} className="gap-1.5 text-xs font-medium h-9">
-            <Plus className="size-4" /> New Task
-          </Button>
         </div>
       </div>
 
