@@ -16,7 +16,7 @@ export function NewTaskDialog() {
   const { newTaskOpen, setNewTaskOpen, newTaskDefaults, projects, users, createTask, labels, tasks } = useApp();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [projectId, setProjectId] = useState(projects[0]?.id ?? "");
+  const [projectId, setProjectId] = useState(projects[0]?.id ?? "p-1");
   const [status, setStatus] = useState<TaskStatus>("todo");
   const [priority, setPriority] = useState<TaskPriority>("medium");
   const [assigneeId, setAssigneeId] = useState<string>("unassigned");
@@ -34,7 +34,7 @@ export function NewTaskDialog() {
     if (newTaskOpen) {
       setTitle("");
       setDescription("");
-      setProjectId(newTaskDefaults.projectId ?? projects[0]?.id ?? "");
+      setProjectId(newTaskDefaults.projectId ?? projects[0]?.id ?? "p-1");
       setStatus(newTaskDefaults.status ?? "todo");
       setPriority(newTaskDefaults.priority ?? "medium");
       setAssigneeId(newTaskDefaults.assigneeId ?? "unassigned");
@@ -57,25 +57,21 @@ export function NewTaskDialog() {
       return;
     }
     setError(null);
-    setSaving(true);
-    window.setTimeout(() => {
-      createTask({
-        title: title.trim(),
-        description,
-        projectId,
-        status,
-        priority,
-        assigneeId: assigneeId === "unassigned" ? null : assigneeId,
-        dueDate: dueDate || null,
-        startDate: startDate || null,
-        estimateHours: Number(estimate) || 0,
-        labels: label !== "none" ? [label] : [],
-        recurrence,
-      });
-      setSaving(false);
-      setNewTaskOpen(false);
-      toast.success("Task created", { description: title.trim() });
-    }, 550);
+    const created = createTask({
+      title: title.trim(),
+      description,
+      projectId: projectId || projects[0]?.id || "p-1",
+      status,
+      priority,
+      assigneeId: assigneeId === "unassigned" ? null : assigneeId,
+      dueDate: dueDate || null,
+      startDate: startDate || null,
+      estimateHours: Number(estimate) || 0,
+      labels: label !== "none" ? [label] : [],
+      recurrence,
+    });
+    setNewTaskOpen(false);
+    toast.success("Task created", { description: created.title });
   };
 
   return (

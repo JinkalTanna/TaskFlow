@@ -1,14 +1,8 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/")({
-  component: Index,
+  beforeLoad: () => {
+    throw redirect({ to: "/dashboard" });
+  },
+  component: () => null,
 });
-
-function Index() {
-  const navigate = useNavigate();
-  useEffect(() => {
-    navigate({ to: "/dashboard" });
-  }, [navigate]);
-  return null;
-}
