@@ -1,0 +1,310 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ============================================================
+   TASKFLOW PRO — SUNLIT AMBER DESIGN SYSTEM
+   ============================================================ */
+
+@theme inline {
+  /* Radius scale */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+
+  /* Semantic color tokens */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+
+  /* Brand (Sunlit Amber) */
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+
+  /* Semantic status */
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-surface: var(--surface);
+
+  /* Charts */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  /* Sidebar */
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Shadows */
+  --shadow-card: 0 1px 2px 0 oklch(0.25 0.04 60 / 0.06), 0 1px 4px 0 oklch(0.25 0.04 60 / 0.04);
+  --shadow-pop: 0 10px 30px -12px oklch(0.25 0.04 60 / 0.18);
+  --shadow-amber-glow: 0 0 0 3px oklch(0.72 0.15 70 / 0.15);
+
+  /* Typography — Inter/system stack */
+  --font-sans: "Inter", "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* ============================================================
+   LIGHT MODE — "Sunlit Paper"
+   Warm cream backgrounds, crisp text, amber accents
+   ============================================================ */
+:root {
+  --radius: 0.6rem;
+
+  /* Backgrounds */
+  --background: #FFFCF5;         /* Warm Surface — near-cream */
+  --surface: #F6F4EF;            /* Warm Neutral */
+  --card: #FFFFFF;
+  --card-foreground: #252321;
+
+  /* Popovers */
+  --popover: #FFFFFF;
+  --popover-foreground: #252321;
+
+  /* Foreground */
+  --foreground: #252321;         /* Rich near-black */
+
+  /* PRIMARY = Sunlit Amber */
+  --primary: #C27F00;            /* Deep readable amber */
+  --primary-foreground: #FFFCF5;
+
+  /* Brand Amber family */
+  --brand: #C27F00;
+  --brand-foreground: #FFFCF5;
+  --brand-soft: #FEF3D8;         /* Very soft amber tint */
+
+  /* Neutrals */
+  --secondary: #F6F4EF;
+  --secondary-foreground: #3A3530;
+  --muted: #F0EDE6;
+  --muted-foreground: #746F67;
+  --accent: #F6F4EF;
+  --accent-foreground: #252321;
+
+  /* Destructive */
+  --destructive: #C0392B;
+  --destructive-foreground: #FFFCF5;
+
+  /* Semantic status colors (NOT amber) */
+  --success: #1D7D4B;
+  --success-soft: #E6F6ED;
+  --warning: #A05C00;
+  --warning-soft: #FEF3D8;
+  --danger: #C0392B;
+  --danger-soft: #FDECEA;
+  --info: #1A6FA8;
+  --info-soft: #E8F3FC;
+
+  /* Borders & inputs */
+  --border: #E8E1D6;
+  --input: #E8E1D6;
+  --ring: #D99000;               /* Amber focus ring */
+
+  /* Charts — amber-led warm palette */
+  --chart-1: #D99000;            /* Primary Amber */
+  --chart-2: #1A6FA8;            /* Info Blue */
+  --chart-3: #1D7D4B;            /* Success Green */
+  --chart-4: #8B5CF6;            /* Accent Purple */
+  --chart-5: #C0392B;            /* Danger Red */
+
+  /* Sidebar — slightly warmer than background */
+  --sidebar: #FFF9ED;            /* Warm Cream */
+  --sidebar-foreground: #3A3530;
+  --sidebar-primary: #C27F00;
+  --sidebar-primary-foreground: #FFFCF5;
+  --sidebar-accent: #FEF3D8;
+  --sidebar-accent-foreground: #3A3530;
+  --sidebar-border: #E8E1D6;
+  --sidebar-ring: #D99000;
+}
+
+/* ============================================================
+   DARK MODE — "Sunlit Amber Night"
+   Warm charcoal/brown backgrounds, cream text, amber highlights
+   NOT plain black + orange
+   ============================================================ */
+.dark {
+  /* Backgrounds — warm dark browns, not cold greys */
+  --background: #171512;         /* Dark Background */
+  --surface: #1D1A16;            /* Slightly elevated */
+  --card: #211F1B;               /* Dark Surface */
+  --card-foreground: #F5EFE4;
+
+  /* Popovers */
+  --popover: #29261F;            /* Dark Elevated Surface */
+  --popover-foreground: #F5EFE4;
+
+  /* Foreground — warm cream */
+  --foreground: #F5EFE4;
+
+  /* Primary — bright amber for dark bg */
+  --primary: #E6A500;
+  --primary-foreground: #171512;
+
+  /* Brand */
+  --brand: #E6A500;
+  --brand-foreground: #171512;
+  --brand-soft: #3A2D00;         /* Very dark amber tint */
+
+  /* Neutrals */
+  --secondary: #29261F;
+  --secondary-foreground: #D6CCBC;
+  --muted: #29261F;
+  --muted-foreground: #928880;
+  --accent: #2E2B22;
+  --accent-foreground: #F5EFE4;
+
+  /* Destructive */
+  --destructive: #E05050;
+  --destructive-foreground: #171512;
+
+  /* Semantic status */
+  --success: #4ADE80;
+  --success-soft: #143020;
+  --warning: #FBBF24;
+  --warning-soft: #2A1E00;
+  --danger: #F87171;
+  --danger-soft: #3A1010;
+  --info: #60A5FA;
+  --info-soft: #0D2240;
+
+  /* Borders & inputs */
+  --border: rgba(255, 248, 230, 0.10);
+  --input: rgba(255, 248, 230, 0.14);
+  --ring: #E6A500;
+
+  /* Charts */
+  --chart-1: #E6A500;
+  --chart-2: #60A5FA;
+  --chart-3: #4ADE80;
+  --chart-4: #A78BFA;
+  --chart-5: #F87171;
+
+  /* Sidebar */
+  --sidebar: #1A1710;            /* Slightly warmer than bg */
+  --sidebar-foreground: #D6CCBC;
+  --sidebar-primary: #E6A500;
+  --sidebar-primary-foreground: #171512;
+  --sidebar-accent: #2E2A1A;
+  --sidebar-accent-foreground: #F5EFE4;
+  --sidebar-border: rgba(255, 248, 230, 0.08);
+  --sidebar-ring: #E6A500;
+}
+
+/* ============================================================
+   BASE STYLES
+   ============================================================ */
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3 {
+    letter-spacing: -0.015em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+
+  /* Smooth scroll */
+  html {
+    scroll-behavior: smooth;
+  }
+
+  /* Reduced motion support */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* ============================================================
+   UTILITIES
+   ============================================================ */
+@utility surface-panel {
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+@utility scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+@utility amber-glow {
+  box-shadow: var(--shadow-amber-glow);
+}
+
+/* Amber active indicator on sidebar nav items */
+@utility nav-active-amber {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 60%;
+    background-color: var(--color-brand);
+    border-radius: 0 2px 2px 0;
+  }
+}

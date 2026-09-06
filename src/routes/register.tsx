@@ -1,0 +1,224 @@
+import { useState } from "react";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Eye, EyeOff, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/register")({
+  component: RegisterPage,
+});
+
+function PasswordStrength({ password }: { password: string }) {
+  const checks = [
+    { label: "8+ characters", pass: password.length >= 8 },
+    { label: "Uppercase letter", pass: /[A-Z]/.test(password) },
+    { label: "Number", pass: /[0-9]/.test(password) },
+    { label: "Special character", pass: /[^a-zA-Z0-9]/.test(password) },
+  ];
+  const score = checks.filter((c) => c.pass).length;
+  const levels = ["", "bg-danger", "bg-warning", "bg-brand/70", "bg-success"];
+  const labels = ["", "Weak", "Fair", "Good", "Strong"];
+
+  if (!password) return null;
+
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-1">
+        {[1, 2, 3, 4].map((i) => (
+          <div
+            key={i}
+            className={cn(
+              "h-1 flex-1 rounded-full transition-all",
+              i <= score ? levels[score] : "bg-muted",
+            )}
+          />
+        ))}
+      </div>
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] text-muted-foreground">
+          {checks.filter((c) => c.pass).map((c) => c.label).join(" · ")}
+        </span>
+        <span
+          className={cn(
+            "text-[11px] font-medium",
+            score >= 4 ? "text-success" : score >= 3 ? "text-brand" : "text-danger",
+          )}
+        >
+          {labels[score]}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function RegisterPage() {
+  const navigate = useNavigate();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const [state, setState] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; confirm?: string; agreed?: string }>({});
+
+  const validate = () => {
+    const e: typeof errors = {};
+    if (!name.trim()) e.name = "Name is required";
+    if (!email.trim()) e.email = "Email is required";
+    else if (!/\S+@\S+\.\S+/.test(email)) e.email = "Enter a valid email";
+    if (!password) e.password = "Password is required";
+    else if (password.length < 8) e.password = "Password must be at least 8 characters";
+    if (password !== confirm) e.confirm = "Passwords do not match";
+    if (!agreed) e.agreed = "You must accept the terms";
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validate()) return;
+    setState("loading");
+    await new Promise((r) => setTimeout(r, 1400));
+    setState("success");
+    setTimeout(() => navigate({ to: "/dashboard" }), 1000);
+  };
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+      <div className="w-full max-w-md space-y-6">
+        {/* Logo */}
+        <div className="flex justify-center">
+          <div className="flex items-center gap-2">
+            <div className="grid size-9 place-items-center rounded-xl bg-brand text-brand-foreground font-bold text-lg shadow">
+              T
+            </div>
+            <span className="text-lg font-semibold tracking-tight">TaskFlow Pro</span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-card p-8 shadow-sm space-y-6">
+          <div className="space-y-1">
+            <h1 className="text-xl font-bold tracking-tight">Create your account</h1>
+            <p className="text-sm text-muted-foreground">Start your free workspace today.</p>
+          </div>
+
+          {state === "success" && (
+            <div className="flex items-center gap-3 rounded-xl border border-success/30 bg-success-soft/60 px-4 py-3">
+              <CheckCircle2 className="size-5 text-success shrink-0" />
+              <div>
+                <p className="text-sm font-medium text-success">Account created!</p>
+                <p className="text-xs text-muted-foreground">Setting up your workspace…</p>
+              </div>
+            </div>
+          )}
+
+          {state !== "success" && (
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              <div className="space-y-2">
+                <Label htmlFor="reg-name">Full name</Label>
+                <Input
+                  id="reg-name"
+                  placeholder="Jinkal Tanna"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className={cn(errors.name && "border-danger")}
+                />
+                {errors.name && <p className="text-xs text-danger">{errors.name}</p>}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="reg-email">Email address</Label>
+                <Input
+                  id="reg-email"
+                  type="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className={cn(errors.email && "border-danger")}
+                />
+                {errors.email && <p className="text-xs text-danger">{errors.email}</p>}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="reg-password">Password</Label>
+                <div className="relative">
+                  <Input
+                    id="reg-password"
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Create a strong password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className={cn("pr-10", errors.password && "border-danger")}
+                  />
+                  <button
+                    type="button"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
+                <PasswordStrength password={password} />
+                {errors.password && <p className="text-xs text-danger">{errors.password}</p>}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="reg-confirm">Confirm password</Label>
+                <Input
+                  id="reg-confirm"
+                  type="password"
+                  placeholder="Repeat your password"
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                  className={cn(errors.confirm && "border-danger")}
+                />
+                {errors.confirm && <p className="text-xs text-danger">{errors.confirm}</p>}
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-start gap-2">
+                  <input
+                    id="reg-terms"
+                    type="checkbox"
+                    checked={agreed}
+                    onChange={(e) => setAgreed(e.target.checked)}
+                    className="mt-0.5 size-4 accent-brand rounded"
+                  />
+                  <Label htmlFor="reg-terms" className="text-sm font-normal cursor-pointer leading-relaxed">
+                    I agree to the{" "}
+                    <a href="#" className="text-brand hover:underline">Terms of Service</a>
+                    {" "}and{" "}
+                    <a href="#" className="text-brand hover:underline">Privacy Policy</a>
+                  </Label>
+                </div>
+                {errors.agreed && <p className="text-xs text-danger">{errors.agreed}</p>}
+              </div>
+
+              <Button type="submit" className="w-full font-semibold" size="lg" disabled={state === "loading"}>
+                {state === "loading" ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    Creating account…
+                  </>
+                ) : (
+                  "Create account"
+                )}
+              </Button>
+            </form>
+          )}
+
+          <p className="text-center text-sm text-muted-foreground">
+            Already have an account?{" "}
+            <Link to="/login" className="font-medium text-brand hover:underline">
+              Sign in
+            </Link>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
