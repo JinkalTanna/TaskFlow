@@ -109,45 +109,6 @@ function LoginPage() {
             </p>
           </div>
 
-          {/* Interactive Mockup Widget Showcase */}
-          <div className="relative rounded-2xl border border-amber-500/20 bg-stone-900/60 p-5 shadow-2xl backdrop-blur-md space-y-4">
-            {/* Widget Header */}
-            <div className="flex items-center justify-between border-b border-stone-800/80 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="size-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span className="text-xs font-semibold text-stone-200">Sprint 14 • Q3 Product Launch</span>
-              </div>
-              <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-mono font-medium text-amber-300 border border-amber-500/30">
-                84% Completed
-              </span>
-            </div>
-
-            {/* Simulated Live Task Card */}
-            <div className="rounded-xl border border-stone-800 bg-stone-950/80 p-3.5 shadow-md flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-amber-500/15 text-amber-400 font-bold text-xs">
-                  TF
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-stone-100 truncate">Implement AI Workflow Engine</p>
-                  <p className="text-[10px] text-stone-400">Assigned to Rahul M. • High Priority</p>
-                </div>
-              </div>
-              <span className="shrink-0 rounded-md bg-emerald-950/60 border border-emerald-500/30 px-2 py-1 text-[10px] font-semibold text-emerald-400 flex items-center gap-1">
-                <CheckCircle2 className="size-3" /> Ready
-              </span>
-            </div>
-
-            {/* AI Assistant Insight Floating Bar */}
-            <div className="flex items-center gap-2.5 rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-950/50 via-stone-900/90 to-amber-950/30 p-3 text-xs text-amber-200 shadow-lg">
-              <Bot className="size-4 shrink-0 text-amber-400" />
-              <span className="flex-1 truncate text-[11px]">
-                <strong className="text-amber-300">TaskFlow AI:</strong> "Sprint velocity up by 32%. No active blockers."
-              </span>
-              <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[9px] font-bold text-amber-300">LIVE</span>
-            </div>
-          </div>
-
           {/* Feature Pills */}
           <div className="flex flex-wrap gap-2 pt-1">
             {[
