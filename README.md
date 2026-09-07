@@ -41,7 +41,7 @@ npm install
 npm run dev
 ```
 
-The application will be running at **http://localhost:3000** (or **http://localhost:5173**).
+The application will be running at **http://localhost:8081/** (or **http://192.168.29.28:8081/**).
 
 ---
 
