@@ -51,7 +51,7 @@ export async function loginWithApi(input: { email: string; password: string }) {
     user: {
       id: data.user.id,
       email: data.user.email ?? input.email,
-      name: String(data.user.user_metadata.name ?? data.user.email?.split("@")[0] ?? "User"),
+      name: String(data.user.user_metadata["name"] ?? data.user.email?.split("@")[0] ?? "User"),
     },
     needsEmailConfirmation: false,
   };
@@ -64,6 +64,16 @@ export async function resendConfirmationEmail(email: string) {
     options: { emailRedirectTo: `${window.location.origin}/login` },
   });
   if (error) throw new Error(readableError(error.message));
+}
+
+export async function signOutWithApi() {
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(sessionKey);
+  }
+  const { supabase } = await import("@/lib/supabase");
+  if (supabase) {
+    await supabase.auth.signOut();
+  }
 }
 
 async function workspaceContext() {
@@ -152,13 +162,14 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   const match = path.match(
     /^\/api\/(projects|tasks|commitments|assumptions|decisions)(?:\/([^/]+))?$/,
   );
-  if (!match) throw new Error("This action is not available in the hosted app yet.");
-  const [, table, id] = match;
+  if (!match || !match[1]) throw new Error("This action is not available in the hosted app yet.");
+  const table = match[1];
+  const id = match[2];
   const record = serialise(body);
-  delete record.workspace_id;
+  delete record["workspace_id"];
   const defaults: Row = { workspace_id: workspaceId };
-  if (table === "tasks") defaults.created_by = user.id;
-  if (table === "projects") defaults.owner_id = user.id;
+  if (table === "tasks") defaults["created_by"] = user.id;
+  if (table === "projects") defaults["owner_id"] = user.id;
   const result =
     method === "POST"
       ? await client

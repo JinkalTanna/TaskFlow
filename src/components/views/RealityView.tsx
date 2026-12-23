@@ -68,7 +68,7 @@ export function RealityView() {
       addCommitment({
         projectId: null,
         title: title.trim(),
-        ownerId: currentUser.id,
+        ownerId: currentUser.id || null,
         dueDate: dueDate || null,
         status: "open",
         confidence: 70,
@@ -78,7 +78,7 @@ export function RealityView() {
       addAssumption({
         projectId: null,
         statement: title.trim(),
-        ownerId: currentUser.id,
+        ownerId: currentUser.id || null,
         reviewDate: dueDate || null,
         status: "active",
         impact: "medium",
@@ -88,7 +88,7 @@ export function RealityView() {
         projectId: null,
         title: title.trim(),
         rationale: detail.trim(),
-        ownerId: currentUser.id,
+        ownerId: currentUser.id || null,
         reviewDate: dueDate || null,
       });
     setTitle("");

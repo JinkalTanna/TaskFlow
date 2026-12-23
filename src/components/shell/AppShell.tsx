@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Bell,
   Calendar,
@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useApp } from "@/lib/store";
+import { signOutWithApi } from "@/lib/api";
 import { OfflineBanner, UserAvatar } from "@/components/common/bits";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { TaskDrawer } from "@/components/task/TaskDrawer";
@@ -261,6 +262,7 @@ function SidebarBody({
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -433,10 +435,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild>
-                      <Link to="/login">
-                        <LogOut className="size-4" /> Sign out
-                      </Link>
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        void signOutWithApi().finally(() => {
+                          void navigate({ to: "/login" });
+                        });
+                      }}
+                    >
+                      <LogOut className="size-4" /> Sign out
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>

@@ -24,6 +24,7 @@ import type {
   Workspace,
 } from "@/data/types";
 import { apiRequest, hasApiSession } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
 
 export type Theme = "light" | "dark" | "system";
 export type SyncState = "idle" | "saving" | "saved" | "syncing";
@@ -176,7 +177,7 @@ const fromApiCommitment = (item: ApiCommitment): Commitment => ({
   status: item.status,
   confidence: item.confidence,
   evidence: item.evidence,
-  createdAt: item.created_at,
+  ...(item.created_at !== undefined ? { createdAt: item.created_at } : {}),
 });
 const fromApiAssumption = (item: ApiAssumption): Assumption => ({
   id: item.id,
@@ -186,7 +187,7 @@ const fromApiAssumption = (item: ApiAssumption): Assumption => ({
   reviewDate: item.review_date,
   status: item.status,
   impact: item.impact,
-  createdAt: item.created_at,
+  ...(item.created_at !== undefined ? { createdAt: item.created_at } : {}),
 });
 const fromApiDecision = (item: ApiDecision): Decision => ({
   id: item.id,
@@ -195,7 +196,7 @@ const fromApiDecision = (item: ApiDecision): Decision => ({
   rationale: item.rationale,
   ownerId: item.owner_id,
   reviewDate: item.review_date,
-  decidedAt: item.decided_at,
+  ...(item.decided_at !== undefined ? { decidedAt: item.decided_at } : {}),
 });
 
 const fromApiProject = (project: ApiProject): Project => ({
@@ -304,35 +305,60 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [theme]);
 
   useEffect(() => {
-    if (!hasApiSession()) return;
     let active = true;
-    void apiRequest<{
-      workspaceId: string;
-      workspace: ApiWorkspace;
-      user: ApiUser;
-      projects: ApiProject[];
-      tasks: ApiTask[];
-      commitments: ApiCommitment[];
-      assumptions: ApiAssumption[];
-      decisions: ApiDecision[];
-    }>("/api/bootstrap")
-      .then((data) => {
-        if (!active) return;
-        setWorkspaceId(data.workspaceId);
-        setWorkspaces([
-          { ...data.workspace, initials: data.workspace.name.slice(0, 2).toUpperCase() },
-        ]);
-        setTeamUsers([fromApiUser(data.user)]);
-        setProjects(data.projects.map(fromApiProject));
-        setTasks(data.tasks.map(fromApiTask));
-        setCommitments(data.commitments.map(fromApiCommitment));
-        setAssumptions(data.assumptions.map(fromApiAssumption));
-        setDecisions(data.decisions.map(fromApiDecision));
-        setOffline(false);
-      })
-      .catch(() => active && setOffline(true));
+    const clearWorkspace = () => {
+      if (!active) return;
+      setWorkspaceId("");
+      setWorkspaces([]);
+      setTeamUsers([]);
+      setProjects([]);
+      setTasks([]);
+      setCommitments([]);
+      setAssumptions([]);
+      setDecisions([]);
+      setOffline(false);
+    };
+    const loadWorkspace = () => {
+      if (!hasApiSession()) return;
+      void apiRequest<{
+        workspaceId: string;
+        workspace: ApiWorkspace;
+        user: ApiUser;
+        projects: ApiProject[];
+        tasks: ApiTask[];
+        commitments: ApiCommitment[];
+        assumptions: ApiAssumption[];
+        decisions: ApiDecision[];
+      }>("/api/bootstrap")
+        .then((data) => {
+          if (!active) return;
+          setWorkspaceId(data.workspaceId);
+          setWorkspaces([
+            { ...data.workspace, initials: data.workspace.name.slice(0, 2).toUpperCase() },
+          ]);
+          setTeamUsers([fromApiUser(data.user)]);
+          setProjects(data.projects.map(fromApiProject));
+          setTasks(data.tasks.map(fromApiTask));
+          setCommitments(data.commitments.map(fromApiCommitment));
+          setAssumptions(data.assumptions.map(fromApiAssumption));
+          setDecisions(data.decisions.map(fromApiDecision));
+          setOffline(false);
+        })
+        .catch(() => active && setOffline(true));
+    };
+
+    loadWorkspace();
+    const subscription = supabase?.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+        loadWorkspace();
+      } else if (event === "SIGNED_OUT") {
+        clearWorkspace();
+      }
+    }).data.subscription;
+
     return () => {
       active = false;
+      subscription?.unsubscribe();
     };
   }, []);
 
@@ -690,23 +716,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const addMember = useCallback(
     (name: string, email: string, role: User["role"], title?: string) => {
       const colors = ["#F59E0B", "#3B82F6", "#10B981", "#8B5CF6", "#EC4899", "#6366F1"];
+      const fallbackName = email.split("@")[0] ?? "User";
+      const displayName = name.trim() || fallbackName;
       const initials =
-        (name.trim() || email.split("@")[0])
+        displayName
           .split(" ")
-          .map((n) => n[0])
+          .map((n) => n[0] ?? "")
           .join("")
           .toUpperCase()
           .slice(0, 2) || "U";
       const newUser: User = {
         id: nextId("u"),
-        name: name.trim() || email.split("@")[0],
+        name: displayName,
         email: email.trim(),
         initials,
         role: role || "Member",
         title: title?.trim() || "Team Member",
         presence: "online",
         timezone: "UTC",
-        color: colors[Math.floor(Math.random() * colors.length)],
+        color: colors[Math.floor(Math.random() * colors.length)] ?? "#F59E0B",
       };
       setTeamUsers((prev) => [...prev, newUser]);
       touch();

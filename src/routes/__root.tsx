@@ -8,7 +8,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportAppError } from "../lib/error-reporting";
@@ -35,7 +35,7 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
@@ -132,14 +132,19 @@ import { hasApiSession } from "@/lib/api";
 function RootContent() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isAuthRoute = ["/login", "/register", "/forgot-password"].includes(pathname);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   if (isAuthRoute) {
     return <Outlet />;
   }
 
-  // The API token is browser-only. Render nothing during SSR, then redirect
-  // visitors without a real session before any workspace UI is exposed.
-  if (typeof window === "undefined") return null;
+  // The API token is browser-only. Wait until after hydration to check the session
+  // so SSR and initial client markup match without hydration errors.
+  if (!mounted) return null;
   if (!hasApiSession()) return <Navigate to="/login" replace />;
 
   return (
