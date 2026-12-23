@@ -108,7 +108,10 @@ interface AppState {
 const AppContext = createContext<AppState | null>(null);
 
 let idCounter = 1000;
-const nextId = (prefix: string) => `${prefix}-${++idCounter}`;
+const nextId = (prefix: string) =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${prefix}-${++idCounter}`;
 
 type ApiProject = {
   id: string;

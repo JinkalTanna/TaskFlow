@@ -66,6 +66,7 @@ function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [state, setState] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [confirmationPending, setConfirmationPending] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [errors, setErrors] = useState<{
     name?: string;
@@ -93,9 +94,10 @@ function RegisterPage() {
     if (!validate()) return;
     setState("loading");
     try {
-      await registerWithApi({ name: name.trim(), email: email.trim(), password });
+      const result = await registerWithApi({ name: name.trim(), email: email.trim(), password });
+      setConfirmationPending(result.needsEmailConfirmation);
       setState("success");
-      setTimeout(() => navigate({ to: "/dashboard" }), 1000);
+      if (!result.needsEmailConfirmation) setTimeout(() => navigate({ to: "/dashboard" }), 1000);
       return;
     } catch (apiError) {
       setSubmitError(apiError instanceof Error ? apiError.message : "Unable to create account.");
@@ -127,7 +129,11 @@ function RegisterPage() {
               <CheckCircle2 className="size-5 text-success shrink-0" />
               <div>
                 <p className="text-sm font-medium text-success">Account created!</p>
-                <p className="text-xs text-muted-foreground">Setting up your workspace…</p>
+                <p className="text-xs text-muted-foreground">
+                  {confirmationPending
+                    ? "Check your email to confirm the account, then sign in."
+                    : "Setting up your workspace…"}
+                </p>
               </div>
             </div>
           )}

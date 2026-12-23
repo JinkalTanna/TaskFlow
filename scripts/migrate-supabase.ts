@@ -16,15 +16,21 @@ function readEnv(path: string) {
 
 const env = readEnv(resolve(".env.vercel.local"));
 const connectionString = env.POSTGRES_URL_NON_POOLING ?? env.POSTGRES_URL;
-if (!connectionString) throw new Error("POSTGRES_URL is missing. Run `vercel env pull .env.vercel.local` first.");
+if (!connectionString)
+  throw new Error("POSTGRES_URL is missing. Run `vercel env pull .env.vercel.local` first.");
 
 const databaseUrl = new URL(connectionString);
 databaseUrl.searchParams.delete("sslmode");
-const client = new Client({ connectionString: databaseUrl.toString(), ssl: { rejectUnauthorized: false } });
+const client = new Client({
+  connectionString: databaseUrl.toString(),
+  ssl: { rejectUnauthorized: false },
+});
 await client.connect();
 try {
   try {
-    await client.query(readFileSync(resolve("supabase/migrations/202612130001_initial_schema.sql"), "utf8"));
+    await client.query(
+      readFileSync(resolve("supabase/migrations/202612130001_initial_schema.sql"), "utf8"),
+    );
   } catch (error) {
     if (!(error instanceof Error) || !/already exists|duplicate/.test(error.message)) throw error;
   }

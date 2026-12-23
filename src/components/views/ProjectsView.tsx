@@ -75,7 +75,7 @@ export function ProjectsView() {
     if (!newName.trim() || !newKey.trim()) return;
 
     const newProj: Project = {
-      id: `p-${Date.now()}`,
+      id: crypto.randomUUID(),
       key: newKey.trim().toUpperCase(),
       name: newName.trim(),
       description: newDesc.trim(),

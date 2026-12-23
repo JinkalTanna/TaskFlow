@@ -1,56 +1,168 @@
-const apiUrl = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8787";
-const tokenKey = "taskflow-api-token";
+import { requireSupabase } from "@/lib/supabase";
 
-export const isLocalApiEnabled = Boolean(apiUrl);
+const sessionKey = "taskflow-supabase-session";
+type Row = Record<string, unknown>;
+
+const toSnake = (value: string) => value.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+const serialise = (input: Row) =>
+  Object.fromEntries(
+    Object.entries(input)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => [toSnake(key), value]),
+  );
+const readableError = (message: string) =>
+  /Invalid login credentials/i.test(message)
+    ? "Email or password is incorrect."
+    : /already registered/i.test(message)
+      ? "An account with this email already exists. Sign in instead."
+      : message;
+
+export const isLocalApiEnabled = true;
 export const hasApiSession = () =>
-  typeof window !== "undefined" && Boolean(window.localStorage.getItem(tokenKey));
-
-type AuthResponse = {
-  token: string;
-  user: { id: string; email: string; name: string };
-  workspaceId: string | null;
-};
-
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = typeof window === "undefined" ? null : window.localStorage.getItem(tokenKey);
-  let response: Response;
-  try {
-    response = await fetch(`${apiUrl}${path}`, {
-      ...init,
-      headers: {
-        "content-type": "application/json",
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...init.headers,
-      },
-    });
-  } catch {
-    throw new Error(
-      "Cannot reach the TaskFlow server. Stop existing dev servers, then run npm run dev from the project folder.",
-    );
-  }
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(body?.error ?? "The server could not complete that request.");
-  }
-  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
-}
+  typeof window !== "undefined" &&
+  Boolean(
+    window.localStorage.getItem(sessionKey) ||
+    Object.keys(window.localStorage).some(
+      (key) => key.startsWith("sb-") && key.endsWith("-auth-token"),
+    ),
+  );
 
 export async function registerWithApi(input: { name: string; email: string; password: string }) {
-  const response = await request<AuthResponse>("/auth/register", {
-    method: "POST",
-    body: JSON.stringify(input),
+  const { data, error } = await requireSupabase().auth.signUp({
+    email: input.email,
+    password: input.password,
+    options: { data: { name: input.name }, emailRedirectTo: `${window.location.origin}/login` },
   });
-  window.localStorage.setItem(tokenKey, response.token);
-  return response;
+  if (error) throw new Error(readableError(error.message));
+  if (!data.user) throw new Error("Account creation did not return a user. Please try again.");
+  if (data.session) window.localStorage.setItem(sessionKey, "active");
+  return {
+    user: { id: data.user.id, email: data.user.email ?? input.email, name: input.name },
+    needsEmailConfirmation: !data.session,
+  };
 }
 
 export async function loginWithApi(input: { email: string; password: string }) {
-  const response = await request<AuthResponse>("/auth/login", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
-  window.localStorage.setItem(tokenKey, response.token);
-  return response;
+  const { data, error } = await requireSupabase().auth.signInWithPassword(input);
+  if (error) throw new Error(readableError(error.message));
+  if (!data.user) throw new Error("Sign in did not return a user. Please try again.");
+  window.localStorage.setItem(sessionKey, "active");
+  return {
+    user: {
+      id: data.user.id,
+      email: data.user.email ?? input.email,
+      name: String(data.user.user_metadata.name ?? data.user.email?.split("@")[0] ?? "User"),
+    },
+    needsEmailConfirmation: false,
+  };
 }
 
-export { request as apiRequest };
+async function workspaceContext() {
+  const client = requireSupabase();
+  const { data: auth, error: authError } = await client.auth.getUser();
+  if (authError || !auth.user) throw new Error("Your session has expired. Please sign in again.");
+  const { data: membership, error } = await client
+    .from("workspace_members")
+    .select("workspace_id, workspaces(id, name, plan)")
+    .eq("user_id", auth.user.id)
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!membership) throw new Error("Your workspace is still being created. Refresh in a moment.");
+  return {
+    client,
+    user: auth.user,
+    workspaceId: membership.workspace_id,
+    workspace: membership.workspaces,
+  };
+}
+
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = (init.method ?? "GET").toUpperCase();
+  const body = init.body ? (JSON.parse(String(init.body)) as Row) : {};
+  const { client, user, workspaceId, workspace } = await workspaceContext();
+  if (path === "/api/bootstrap") {
+    const results = await Promise.all([
+      client.from("profiles").select("id, name").eq("id", user.id).single(),
+      client
+        .from("projects")
+        .select("*")
+        .eq("workspace_id", workspaceId)
+        .order("created_at", { ascending: false }),
+      client
+        .from("tasks")
+        .select("*")
+        .eq("workspace_id", workspaceId)
+        .order("created_at", { ascending: false }),
+      client
+        .from("commitments")
+        .select("*")
+        .eq("workspace_id", workspaceId)
+        .order("created_at", { ascending: false }),
+      client
+        .from("assumptions")
+        .select("*")
+        .eq("workspace_id", workspaceId)
+        .order("created_at", { ascending: false }),
+      client
+        .from("decisions")
+        .select("*")
+        .eq("workspace_id", workspaceId)
+        .order("decided_at", { ascending: false }),
+    ]);
+    const issue = results.find((result) => result.error)?.error;
+    if (issue) throw new Error(issue.message);
+    const [
+      profileResult,
+      projectsResult,
+      tasksResult,
+      commitmentsResult,
+      assumptionsResult,
+      decisionsResult,
+    ] = results;
+    const memberWorkspace = Array.isArray(workspace) ? workspace[0] : workspace;
+    return {
+      workspaceId,
+      workspace: {
+        id: workspaceId,
+        name: memberWorkspace?.name ?? "My workspace",
+        plan: memberWorkspace?.plan ?? "free",
+      },
+      user: {
+        id: user.id,
+        email: user.email ?? "",
+        name: profileResult.data?.name ?? user.email?.split("@")[0] ?? "User",
+      },
+      projects: projectsResult.data ?? [],
+      tasks: tasksResult.data ?? [],
+      commitments: commitmentsResult.data ?? [],
+      assumptions: assumptionsResult.data ?? [],
+      decisions: decisionsResult.data ?? [],
+    } as T;
+  }
+  const match = path.match(
+    /^\/api\/(projects|tasks|commitments|assumptions|decisions)(?:\/([^/]+))?$/,
+  );
+  if (!match) throw new Error("This action is not available in the hosted app yet.");
+  const [, table, id] = match;
+  const record = serialise(body);
+  delete record.workspace_id;
+  const defaults: Row = { workspace_id: workspaceId };
+  if (table === "tasks") defaults.created_by = user.id;
+  if (table === "projects") defaults.owner_id = user.id;
+  const result =
+    method === "POST"
+      ? await client
+          .from(table)
+          .insert({ ...defaults, ...record })
+          .select()
+          .single()
+      : method === "PATCH" && id
+        ? await client.from(table).update(record).eq("id", id).select().single()
+        : method === "DELETE" && id
+          ? await client.from(table).delete().eq("id", id).select().maybeSingle()
+          : null;
+  if (!result) throw new Error("Unsupported data operation.");
+  if (result.error) throw new Error(result.error.message);
+  return result.data as T;
+}
