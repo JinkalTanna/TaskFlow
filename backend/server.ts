@@ -74,7 +74,20 @@ try {
 }
 
 const app = Fastify({ logger: true });
-await app.register(cors, { origin: process.env.CORS_ORIGIN ?? "http://localhost:8080" });
+await app.register(cors, {
+  origin: (origin, callback) => {
+    const configuredOrigin = process.env.CORS_ORIGIN;
+    if (
+      !origin ||
+      origin === configuredOrigin ||
+      /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)
+    ) {
+      callback(null, true);
+      return;
+    }
+    callback(new Error("Origin is not allowed by TaskFlow API CORS policy"), false);
+  },
+});
 await app.register(jwt, {
   secret: process.env.JWT_SECRET ?? "change-this-development-secret-before-production",
 });
