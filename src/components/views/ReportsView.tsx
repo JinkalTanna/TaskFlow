@@ -132,13 +132,17 @@ export function ReportsView() {
         <Card className="border-border/80 bg-card p-4">
           <span className="text-xs font-medium text-muted-foreground">Estimated Workload</span>
           <div className="mt-1 text-2xl font-bold">{totalHours}h</div>
-          <span className="text-[11px] text-muted-foreground mt-1 block">Total sprint capacity logged</span>
+          <span className="text-[11px] text-muted-foreground mt-1 block">
+            Total sprint capacity logged
+          </span>
         </Card>
 
         <Card className="border-border/80 bg-card p-4">
           <span className="text-xs font-medium text-muted-foreground">Active Contributors</span>
           <div className="mt-1 text-2xl font-bold">{users.length}</div>
-          <span className="text-[11px] text-muted-foreground mt-1 block">Across {projects.length} initiatives</span>
+          <span className="text-[11px] text-muted-foreground mt-1 block">
+            Across {projects.length} initiatives
+          </span>
         </Card>
 
         <Card className="border-border/80 bg-card p-4">
@@ -146,7 +150,9 @@ export function ReportsView() {
           <div className="mt-1 text-2xl font-bold text-success">
             {projects.filter((p) => p.health === "on_track").length}/{projects.length}
           </div>
-          <span className="text-[11px] text-muted-foreground mt-1 block">Healthy delivery status</span>
+          <span className="text-[11px] text-muted-foreground mt-1 block">
+            Healthy delivery status
+          </span>
         </Card>
       </div>
 
@@ -156,13 +162,20 @@ export function ReportsView() {
         <Card className="border-border/80 bg-card shadow-xs">
           <CardHeader>
             <CardTitle className="text-base font-semibold">Tasks by Status</CardTitle>
-            <CardDescription className="text-xs">Current distribution across lifecycle stages</CardDescription>
+            <CardDescription className="text-xs">
+              Current distribution across lifecycle stages
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-[240px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={statusData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <XAxis dataKey="name" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} />
+                  <XAxis
+                    dataKey="name"
+                    stroke="var(--muted-foreground)"
+                    fontSize={11}
+                    tickLine={false}
+                  />
                   <YAxis stroke="var(--muted-foreground)" fontSize={11} tickLine={false} />
                   <Tooltip
                     contentStyle={{
@@ -187,13 +200,20 @@ export function ReportsView() {
         <Card className="border-border/80 bg-card shadow-xs">
           <CardHeader>
             <CardTitle className="text-base font-semibold">Tasks by Priority</CardTitle>
-            <CardDescription className="text-xs">Urgency and severity categorization</CardDescription>
+            <CardDescription className="text-xs">
+              Urgency and severity categorization
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-[240px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={priorityData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <XAxis dataKey="priority" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} />
+                  <XAxis
+                    dataKey="priority"
+                    stroke="var(--muted-foreground)"
+                    fontSize={11}
+                    tickLine={false}
+                  />
                   <YAxis stroke="var(--muted-foreground)" fontSize={11} tickLine={false} />
                   <Tooltip
                     contentStyle={{
@@ -219,7 +239,9 @@ export function ReportsView() {
       <Card className="border-border/80 bg-card shadow-xs">
         <CardHeader>
           <CardTitle className="text-base font-semibold">Team Workload Distribution</CardTitle>
-          <CardDescription className="text-xs">Capacity and assigned issues per team member</CardDescription>
+          <CardDescription className="text-xs">
+            Capacity and assigned issues per team member
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">

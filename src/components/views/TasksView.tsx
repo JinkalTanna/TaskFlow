@@ -21,7 +21,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
@@ -76,7 +82,8 @@ export function TasksView() {
       // Assignee filter
       if (selectedAssigneeId !== "all") {
         if (selectedAssigneeId === "unassigned" && t.assigneeId !== null) return false;
-        if (selectedAssigneeId !== "unassigned" && t.assigneeId !== selectedAssigneeId) return false;
+        if (selectedAssigneeId !== "unassigned" && t.assigneeId !== selectedAssigneeId)
+          return false;
       }
 
       // Priority filter
@@ -470,8 +477,7 @@ export function TasksView() {
                 <th className="w-10 px-3 py-2.5">
                   <Checkbox
                     checked={
-                      selectedTaskIds.length > 0 &&
-                      selectedTaskIds.length === filteredTasks.length
+                      selectedTaskIds.length > 0 && selectedTaskIds.length === filteredTasks.length
                     }
                     onCheckedChange={selectAll}
                   />

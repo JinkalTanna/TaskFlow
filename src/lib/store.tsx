@@ -1,17 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  activities as seedActivities,
-  allLabels,
-  currentUserId,
-  files as seedFiles,
-  notifications as seedNotifications,
-  projects as seedProjects,
-  savedViews as seedViews,
-  taskTemplates,
-  tasks as seedTasks,
-  users,
-  workspaces,
-} from "@/data/mock";
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type {
   Activity,
   AppNotification,
@@ -22,7 +18,9 @@ import type {
   TaskPriority,
   TaskStatus,
   User,
+  Workspace,
 } from "@/data/types";
+import { apiRequest, hasApiSession } from "@/lib/api";
 
 export type Theme = "light" | "dark" | "system";
 export type SyncState = "idle" | "saving" | "saved" | "syncing";
@@ -44,7 +42,7 @@ export interface NewTaskInput {
 interface AppState {
   users: User[];
   currentUser: User;
-  workspaces: typeof workspaces;
+  workspaces: Workspace[];
   workspaceId: string;
   setWorkspaceId: (id: string) => void;
   projects: Project[];
@@ -53,7 +51,7 @@ interface AppState {
   activities: Activity[];
   notifications: AppNotification[];
   savedViews: SavedView[];
-  templates: typeof taskTemplates;
+  templates: [];
   labels: string[];
   theme: Theme;
   setTheme: (t: Theme) => void;
@@ -103,15 +101,97 @@ const AppContext = createContext<AppState | null>(null);
 let idCounter = 1000;
 const nextId = (prefix: string) => `${prefix}-${++idCounter}`;
 
+type ApiProject = {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  status: Project["status"];
+  health: Project["health"];
+};
+type ApiTask = {
+  id: string;
+  project_id: string;
+  title: string;
+  description: string;
+  status: Task["status"];
+  priority: Task["priority"];
+  assignee_id: string | null;
+  due_date: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+type ApiUser = { id: string; email: string; name: string };
+type ApiWorkspace = { id: string; name: string; plan: string };
+
+const fromApiProject = (project: ApiProject): Project => ({
+  id: project.id,
+  key: project.key,
+  name: project.name,
+  description: project.description,
+  status: project.status,
+  health: project.health,
+  ownerId: "",
+  memberIds: [],
+  startDate: "",
+  dueDate: "",
+  milestones: [],
+});
+
+const fromApiTask = (task: ApiTask): Task => ({
+  id: task.id,
+  key: task.id.slice(0, 8).toUpperCase(),
+  title: task.title,
+  description: task.description,
+  projectId: task.project_id,
+  status: task.status,
+  priority: task.priority,
+  assigneeId: task.assignee_id,
+  createdById: task.created_by,
+  startDate: null,
+  dueDate: task.due_date,
+  estimateHours: 0,
+  labels: [],
+  subtasks: [],
+  comments: [],
+  blockedBy: [],
+  blocks: [],
+  relatedTo: [],
+  recurrence: "none",
+  parentTaskId: null,
+  attachmentIds: [],
+  createdAt: task.created_at,
+  updatedAt: task.updated_at,
+});
+
+const fromApiUser = (user: ApiUser): User => ({
+  id: user.id,
+  name: user.name,
+  email: user.email,
+  initials: user.name
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase(),
+  role: "Owner",
+  title: "Workspace owner",
+  presence: "online",
+  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  color: "bg-brand text-brand-foreground",
+});
+
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [projects, setProjects] = useState<Project[]>(seedProjects);
-  const [tasks, setTasks] = useState<Task[]>(seedTasks);
-  const [files] = useState<TaskFile[]>(seedFiles);
-  const [activities, setActivities] = useState<Activity[]>(seedActivities);
-  const [notifications, setNotifications] = useState<AppNotification[]>(seedNotifications);
-  const [savedViews, setSavedViews] = useState<SavedView[]>(seedViews);
-  const [teamUsers, setTeamUsers] = useState<User[]>(users);
-  const [workspaceId, setWorkspaceId] = useState(workspaces[0]?.id ?? "ws-1");
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [files] = useState<TaskFile[]>([]);
+  const [activities, setActivities] = useState<Activity[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [savedViews, setSavedViews] = useState<SavedView[]>([]);
+  const [teamUsers, setTeamUsers] = useState<User[]>([]);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [workspaceId, setWorkspaceId] = useState("");
   const [theme, setThemeState] = useState<Theme>("system");
   const [sync, setSync] = useState<SyncState>("idle");
   const [offline, setOffline] = useState(false);
@@ -123,7 +203,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Keep a ref to projects so callbacks don't go stale
   const projectsRef = useRef(projects);
-  useEffect(() => { projectsRef.current = projects; }, [projects]);
+  useEffect(() => {
+    projectsRef.current = projects;
+  }, [projects]);
 
   useEffect(() => {
     const stored = window.localStorage.getItem("tfp-theme") as Theme | null;
@@ -145,32 +227,70 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener("change", apply);
   }, [theme]);
 
+  useEffect(() => {
+    if (!hasApiSession()) return;
+    let active = true;
+    void apiRequest<{
+      workspaceId: string;
+      workspace: ApiWorkspace;
+      user: ApiUser;
+      projects: ApiProject[];
+      tasks: ApiTask[];
+    }>("/api/bootstrap")
+      .then((data) => {
+        if (!active) return;
+        setWorkspaceId(data.workspaceId);
+        setWorkspaces([
+          { ...data.workspace, initials: data.workspace.name.slice(0, 2).toUpperCase() },
+        ]);
+        setTeamUsers([fromApiUser(data.user)]);
+        setProjects(data.projects.map(fromApiProject));
+        setTasks(data.tasks.map(fromApiTask));
+        setOffline(false);
+      })
+      .catch(() => active && setOffline(true));
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const touch = useCallback(() => {
     setSync("saving");
     window.setTimeout(() => setSync("saved"), 500);
     window.setTimeout(() => setSync("idle"), 2600);
   }, []);
 
-  const logActivity = useCallback((action: string, target: string, projectId: string | null, taskId: string | null) => {
-    setActivities((prev) => [
-      {
-        id: nextId("a"),
-        actorId: currentUserId,
-        action,
-        target,
-        projectId,
-        taskId,
-        createdAt: new Date().toISOString(),
-      },
-      ...prev,
-    ]);
-  }, []);
+  const logActivity = useCallback(
+    (action: string, target: string, projectId: string | null, taskId: string | null) => {
+      setActivities((prev) => [
+        {
+          id: nextId("a"),
+          actorId: teamUsers[0]?.id ?? "",
+          action,
+          target,
+          projectId,
+          taskId,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+    },
+    [teamUsers],
+  );
 
   const patchTask = useCallback(
     (id: string, patch: Partial<Task>) => {
       setTasks((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t)),
+        prev.map((t) =>
+          t.id === id ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t,
+        ),
       );
+      if (hasApiSession()) {
+        void apiRequest(`/api/tasks/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify(patch),
+        }).catch(() => setOffline(true));
+      }
       touch();
     },
     [touch],
@@ -186,164 +306,320 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setAiOpenState(v);
   }, []);
 
-  const createTask = useCallback((input: NewTaskInput): Task => {
-    const project = projectsRef.current.find((p) => p.id === input.projectId) ?? projectsRef.current[0] ?? seedProjects[0];
-    const now = new Date().toISOString();
-    const task: Task = {
-      id: nextId("t"),
-      key: `${project?.key ?? "PRJ"}-${200 + Math.floor(Math.random() * 700)}`,
-      title: input.title,
-      description: input.description ?? "",
-      projectId: project?.id ?? "p-1",
-      status: input.status,
-      priority: input.priority,
-      assigneeId: input.assigneeId,
-      createdById: currentUserId,
-      startDate: input.startDate ?? null,
-      dueDate: input.dueDate,
-      estimateHours: input.estimateHours ?? 0,
-      labels: input.labels ?? [],
-      subtasks: [],
-      comments: [],
-      blockedBy: [],
-      blocks: [],
-      relatedTo: [],
-      recurrence: input.recurrence ?? "none",
-      parentTaskId: null,
-      attachmentIds: [],
-      createdAt: now,
-      updatedAt: now,
-    };
-    setTasks((prev) => [task, ...prev]);
-    logActivity("created task", task.title, task.projectId, task.id);
-    touch();
-    return task;
-  }, [logActivity, touch]);
+  const createTask = useCallback(
+    (input: NewTaskInput): Task => {
+      const project =
+        projectsRef.current.find((p) => p.id === input.projectId) ??
+        projectsRef.current[0] ??
+        undefined;
+      const now = new Date().toISOString();
+      const task: Task = {
+        id: nextId("t"),
+        key: `${project?.key ?? "PRJ"}-${200 + Math.floor(Math.random() * 700)}`,
+        title: input.title,
+        description: input.description ?? "",
+        projectId: project?.id ?? "p-1",
+        status: input.status,
+        priority: input.priority,
+        assigneeId: input.assigneeId,
+        createdById: teamUsers[0]?.id ?? "",
+        startDate: input.startDate ?? null,
+        dueDate: input.dueDate,
+        estimateHours: input.estimateHours ?? 0,
+        labels: input.labels ?? [],
+        subtasks: [],
+        comments: [],
+        blockedBy: [],
+        blocks: [],
+        relatedTo: [],
+        recurrence: input.recurrence ?? "none",
+        parentTaskId: null,
+        attachmentIds: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      setTasks((prev) => [task, ...prev]);
+      if (hasApiSession()) {
+        void apiRequest("/api/tasks", {
+          method: "POST",
+          body: JSON.stringify({
+            id: task.id,
+            projectId: task.projectId,
+            title: task.title,
+            description: task.description,
+            status: task.status,
+            priority: task.priority,
+            assigneeId: task.assigneeId,
+            dueDate: task.dueDate,
+          }),
+        }).catch(() => setOffline(true));
+      }
+      logActivity("created task", task.title, task.projectId, task.id);
+      touch();
+      return task;
+    },
+    [logActivity, teamUsers, touch],
+  );
 
-  const deleteTask = useCallback((id: string) => {
-    setTasks((prev) => prev.filter((t) => t.id !== id));
-    setOpenTaskId((cur) => (cur === id ? null : cur));
-    touch();
-  }, [touch]);
+  const deleteTask = useCallback(
+    (id: string) => {
+      setTasks((prev) => prev.filter((t) => t.id !== id));
+      if (hasApiSession()) {
+        void apiRequest(`/api/tasks/${id}`, { method: "DELETE" }).catch(() => setOffline(true));
+      }
+      setOpenTaskId((cur) => (cur === id ? null : cur));
+      touch();
+    },
+    [touch],
+  );
 
-  const duplicateTask = useCallback((id: string) => {
-    setTasks((prev) => {
-      const t = prev.find((x) => x.id === id);
-      if (!t) return prev;
-      return [{ ...t, id: nextId("t"), title: `${t.title} (copy)`, updatedAt: new Date().toISOString() }, ...prev];
-    });
-    touch();
-  }, [touch]);
+  const duplicateTask = useCallback(
+    (id: string) => {
+      setTasks((prev) => {
+        const t = prev.find((x) => x.id === id);
+        if (!t) return prev;
+        return [
+          {
+            ...t,
+            id: nextId("t"),
+            title: `${t.title} (copy)`,
+            updatedAt: new Date().toISOString(),
+          },
+          ...prev,
+        ];
+      });
+      touch();
+    },
+    [touch],
+  );
 
-  const bulkUpdate = useCallback((ids: string[], patch: Partial<Task>) => {
-    setTasks((prev) =>
-      prev.map((t) => (ids.includes(t.id) ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t)),
-    );
-    touch();
-  }, [touch]);
+  const bulkUpdate = useCallback(
+    (ids: string[], patch: Partial<Task>) => {
+      setTasks((prev) =>
+        prev.map((t) =>
+          ids.includes(t.id) ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t,
+        ),
+      );
+      if (hasApiSession()) {
+        void Promise.all(
+          ids.map((id) =>
+            apiRequest(`/api/tasks/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+          ),
+        ).catch(() => setOffline(true));
+      }
+      touch();
+    },
+    [touch],
+  );
 
-  const bulkDelete = useCallback((ids: string[]) => {
-    setTasks((prev) => prev.filter((t) => !ids.includes(t.id)));
-    touch();
-  }, [touch]);
+  const bulkDelete = useCallback(
+    (ids: string[]) => {
+      setTasks((prev) => prev.filter((t) => !ids.includes(t.id)));
+      if (hasApiSession()) {
+        void Promise.all(
+          ids.map((id) => apiRequest(`/api/tasks/${id}`, { method: "DELETE" })),
+        ).catch(() => setOffline(true));
+      }
+      touch();
+    },
+    [touch],
+  );
 
-  const addComment = useCallback((taskId: string, body: string) => {
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              comments: [
-                ...t.comments,
-                { id: nextId("c"), authorId: currentUserId, body, createdAt: new Date().toISOString() },
-              ],
-              updatedAt: new Date().toISOString(),
-            }
-          : t,
-      ),
-    );
-    touch();
-  }, [touch]);
+  const addComment = useCallback(
+    (taskId: string, body: string) => {
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                comments: [
+                  ...t.comments,
+                  {
+                    id: nextId("c"),
+                    authorId: teamUsers[0]?.id ?? "",
+                    body,
+                    createdAt: new Date().toISOString(),
+                  },
+                ],
+                updatedAt: new Date().toISOString(),
+              }
+            : t,
+        ),
+      );
+      touch();
+    },
+    [teamUsers, touch],
+  );
 
-  const deleteComment = useCallback((taskId: string, commentId: string) => {
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === taskId ? { ...t, comments: t.comments.filter((c) => c.id !== commentId) } : t,
-      ),
-    );
-    touch();
-  }, [touch]);
+  const deleteComment = useCallback(
+    (taskId: string, commentId: string) => {
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === taskId ? { ...t, comments: t.comments.filter((c) => c.id !== commentId) } : t,
+        ),
+      );
+      touch();
+    },
+    [touch],
+  );
 
-  const toggleSubtask = useCallback((taskId: string, subtaskId: string) => {
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              subtasks: t.subtasks.map((s) => (s.id === subtaskId ? { ...s, done: !s.done } : s)),
-              updatedAt: new Date().toISOString(),
-            }
-          : t,
-      ),
-    );
-    touch();
-  }, [touch]);
+  const toggleSubtask = useCallback(
+    (taskId: string, subtaskId: string) => {
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                subtasks: t.subtasks.map((s) => (s.id === subtaskId ? { ...s, done: !s.done } : s)),
+                updatedAt: new Date().toISOString(),
+              }
+            : t,
+        ),
+      );
+      touch();
+    },
+    [touch],
+  );
 
-  const addSubtask = useCallback((taskId: string, title: string) => {
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === taskId ? { ...t, subtasks: [...t.subtasks, { id: nextId("s"), title, done: false }] } : t,
-      ),
-    );
-    touch();
-  }, [touch]);
+  const addSubtask = useCallback(
+    (taskId: string, title: string) => {
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === taskId
+            ? { ...t, subtasks: [...t.subtasks, { id: nextId("s"), title, done: false }] }
+            : t,
+        ),
+      );
+      touch();
+    },
+    [touch],
+  );
 
-  const removeSubtask = useCallback((taskId: string, subtaskId: string) => {
-    setTasks((prev) =>
-      prev.map((t) => (t.id === taskId ? { ...t, subtasks: t.subtasks.filter((s) => s.id !== subtaskId) } : t)),
-    );
-    touch();
-  }, [touch]);
+  const removeSubtask = useCallback(
+    (taskId: string, subtaskId: string) => {
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === taskId ? { ...t, subtasks: t.subtasks.filter((s) => s.id !== subtaskId) } : t,
+        ),
+      );
+      touch();
+    },
+    [touch],
+  );
 
-  const updateProject = useCallback((id: string, patch: Partial<Project>) => {
-    setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
-    touch();
-  }, [touch]);
+  const updateProject = useCallback(
+    (id: string, patch: Partial<Project>) => {
+      setProjects((prev) => {
+        const exists = prev.some((p) => p.id === id);
+        return exists
+          ? prev.map((p) => (p.id === id ? { ...p, ...patch } : p))
+          : [...prev, patch as Project];
+      });
+      if (hasApiSession()) {
+        const isNew = !projectsRef.current.some((project) => project.id === id);
+        const path = isNew ? "/api/projects" : `/api/projects/${id}`;
+        const method = isNew ? "POST" : "PATCH";
+        void apiRequest(path, {
+          method,
+          body: JSON.stringify({
+            id,
+            name: patch.name,
+            key: patch.key,
+            description: patch.description,
+            status: patch.status,
+            health: patch.health,
+          }),
+        }).catch(() => setOffline(true));
+      }
+      touch();
+    },
+    [touch],
+  );
 
-  const deleteProject = useCallback((id: string) => {
-    setProjects((prev) => prev.filter((p) => p.id !== id));
-    setTasks((prev) => prev.filter((t) => t.projectId !== id));
-    touch();
-  }, [touch]);
+  const deleteProject = useCallback(
+    (id: string) => {
+      setProjects((prev) => prev.filter((p) => p.id !== id));
+      setTasks((prev) => prev.filter((t) => t.projectId !== id));
+      if (hasApiSession()) {
+        void apiRequest(`/api/projects/${id}`, { method: "DELETE" }).catch(() => setOffline(true));
+      }
+      touch();
+    },
+    [touch],
+  );
 
-  const markRead = useCallback((id: string) => setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n))), []);
-  const markAllRead = useCallback(() => setNotifications((prev) => prev.map((n) => ({ ...n, read: true }))), []);
-  const addView = useCallback((name: string, filters: SavedView["filters"]) => setSavedViews((prev) => [...prev, { id: nextId("v"), name, filters }]), []);
-  const renameView = useCallback((id: string, name: string) => setSavedViews((prev) => prev.map((v) => (v.id === id ? { ...v, name } : v))), []);
-  const removeView = useCallback((id: string) => setSavedViews((prev) => prev.filter((v) => v.id !== id)), []);
-  const addMember = useCallback((name: string, email: string, role: User["role"], title?: string) => {
-    const colors = ["#F59E0B", "#3B82F6", "#10B981", "#8B5CF6", "#EC4899", "#6366F1"];
-    const initials = (name.trim() || email.split("@")[0]).split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2) || "U";
-    const newUser: User = {
-      id: nextId("u"),
-      name: name.trim() || email.split("@")[0],
-      email: email.trim(),
-      initials,
-      role: role || "Member",
-      title: title?.trim() || "Team Member",
-      presence: "online",
-      timezone: "UTC",
-      color: colors[Math.floor(Math.random() * colors.length)],
-    };
-    setTeamUsers((prev) => [...prev, newUser]);
-    touch();
-    return newUser;
-  }, [touch]);
-  const removeMember = useCallback((id: string) => setTeamUsers((prev) => prev.filter((u) => u.id !== id)), []);
-  const changeRole = useCallback((id: string, role: User["role"]) => setTeamUsers((prev) => prev.map((u) => (u.id === id ? { ...u, role } : u))), []);
+  const markRead = useCallback(
+    (id: string) =>
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n))),
+    [],
+  );
+  const markAllRead = useCallback(
+    () => setNotifications((prev) => prev.map((n) => ({ ...n, read: true }))),
+    [],
+  );
+  const addView = useCallback(
+    (name: string, filters: SavedView["filters"]) =>
+      setSavedViews((prev) => [...prev, { id: nextId("v"), name, filters }]),
+    [],
+  );
+  const renameView = useCallback(
+    (id: string, name: string) =>
+      setSavedViews((prev) => prev.map((v) => (v.id === id ? { ...v, name } : v))),
+    [],
+  );
+  const removeView = useCallback(
+    (id: string) => setSavedViews((prev) => prev.filter((v) => v.id !== id)),
+    [],
+  );
+  const addMember = useCallback(
+    (name: string, email: string, role: User["role"], title?: string) => {
+      const colors = ["#F59E0B", "#3B82F6", "#10B981", "#8B5CF6", "#EC4899", "#6366F1"];
+      const initials =
+        (name.trim() || email.split("@")[0])
+          .split(" ")
+          .map((n) => n[0])
+          .join("")
+          .toUpperCase()
+          .slice(0, 2) || "U";
+      const newUser: User = {
+        id: nextId("u"),
+        name: name.trim() || email.split("@")[0],
+        email: email.trim(),
+        initials,
+        role: role || "Member",
+        title: title?.trim() || "Team Member",
+        presence: "online",
+        timezone: "UTC",
+        color: colors[Math.floor(Math.random() * colors.length)],
+      };
+      setTeamUsers((prev) => [...prev, newUser]);
+      touch();
+      return newUser;
+    },
+    [touch],
+  );
+  const removeMember = useCallback(
+    (id: string) => setTeamUsers((prev) => prev.filter((u) => u.id !== id)),
+    [],
+  );
+  const changeRole = useCallback(
+    (id: string, role: User["role"]) =>
+      setTeamUsers((prev) => prev.map((u) => (u.id === id ? { ...u, role } : u))),
+    [],
+  );
 
   const value: AppState = useMemo(() => {
-    const currentUser: User = teamUsers.find((u) => u.id === currentUserId) ?? teamUsers[0] ?? users[0]!;
+    const currentUser: User = teamUsers[0] ?? {
+      id: "",
+      name: "",
+      email: "",
+      initials: "",
+      role: "Owner",
+      title: "",
+      presence: "offline",
+      timezone: "UTC",
+      color: "bg-muted text-muted-foreground",
+    };
     return {
       users: teamUsers,
       currentUser,
@@ -356,8 +632,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       activities,
       notifications,
       savedViews,
-      templates: taskTemplates,
-      labels: allLabels,
+      templates: [],
+      labels: [],
       theme,
       setTheme: setThemeState,
       sync,
@@ -396,6 +672,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [
     teamUsers,
+    workspaces,
     workspaceId,
     projects,
     tasks,

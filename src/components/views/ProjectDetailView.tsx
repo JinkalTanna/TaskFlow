@@ -38,8 +38,7 @@ export function ProjectDetailView({ projectId }: { projectId?: string } = {}) {
 
   const projTasks = tasks.filter((t) => t.projectId === project.id);
   const completedCount = projTasks.filter((t) => t.status === "completed").length;
-  const percent =
-    projTasks.length > 0 ? Math.round((completedCount / projTasks.length) * 100) : 0;
+  const percent = projTasks.length > 0 ? Math.round((completedCount / projTasks.length) * 100) : 0;
   const totalHours = projTasks.reduce((acc, t) => acc + (t.estimateHours || 0), 0);
   const members = users.filter((u) => project.memberIds.includes(u.id));
 
@@ -55,7 +54,12 @@ export function ProjectDetailView({ projectId }: { projectId?: string } = {}) {
     <div className="space-y-6">
       {/* Top Header */}
       <div className="space-y-3">
-        <Button variant="ghost" size="sm" asChild className="gap-1.5 text-xs -ml-2 text-muted-foreground">
+        <Button
+          variant="ghost"
+          size="sm"
+          asChild
+          className="gap-1.5 text-xs -ml-2 text-muted-foreground"
+        >
           <Link to="/projects">
             <ArrowLeft className="size-3.5" /> Back to Projects
           </Link>
@@ -68,7 +72,9 @@ export function ProjectDetailView({ projectId }: { projectId?: string } = {}) {
             </span>
             <div>
               <div className="flex items-center gap-2.5">
-                <h1 className="text-2xl font-bold tracking-tight text-foreground">{project.name}</h1>
+                <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                  {project.name}
+                </h1>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${healthClasses(
                     project.health,
@@ -198,7 +204,9 @@ export function ProjectDetailView({ projectId }: { projectId?: string } = {}) {
               >
                 <Checkbox checked={m.done} />
                 <div className="flex-1 min-w-0">
-                  <div className={`font-medium ${m.done ? "line-through text-muted-foreground" : "text-foreground"}`}>
+                  <div
+                    className={`font-medium ${m.done ? "line-through text-muted-foreground" : "text-foreground"}`}
+                  >
                     {m.title}
                   </div>
                   {m.date && <div className="text-[10px] text-muted-foreground">{m.date}</div>}

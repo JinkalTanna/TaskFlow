@@ -24,6 +24,7 @@ It features the signature **"Sunlit Amber"** design system — warm cream backgr
 ## 🚀 Getting Started
 
 ### Prerequisites
+
 - **Node.js**: `v18.0.0` or higher
 - **npm**: `v9.0.0` or higher (or `bun` / `pnpm`)
 
@@ -42,6 +43,28 @@ npm run dev
 ```
 
 The application will be running at **http://localhost:8081/** (or **http://192.168.29.28:8081/**).
+
+### Production backend (Supabase)
+
+TaskFlow now includes a production-ready Supabase schema for multi-tenant workspaces,
+authentication, projects, tasks, comments, subtasks, and file metadata. The UI remains in
+demo mode until it is configured.
+
+1. Create a Supabase project and copy `.env.example` to `.env.local`.
+2. Fill in the project URL and publishable/anon key; never put a `service_role` key in a Vite variable.
+3. Install the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started), link the project, and run `supabase db push` to apply `supabase/migrations/202612130001_initial_schema.sql`.
+4. Create a private `task-files` storage bucket and add storage policies before enabling uploads.
+
+The schema enables Row Level Security. Workspace members can only access data from workspaces
+they belong to; only Owners and Admins can manage memberships.
+
+### Self-contained local backend
+
+For a local full-stack development setup, no cloud account is required. In one terminal run
+`npm run dev:api`; in another run `npm run dev`. The API uses a SQLite database at
+`backend/data/taskflow.db`, registers users, creates an owner workspace automatically, issues
+signed tokens, and provides authenticated project/task endpoints. Set a strong `JWT_SECRET`
+before exposing the API outside your computer.
 
 ---
 

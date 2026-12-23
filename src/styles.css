@@ -79,7 +79,9 @@
   --shadow-amber-glow: 0 0 0 3px oklch(0.72 0.15 70 / 0.15);
 
   /* Typography — Inter/system stack */
-  --font-sans: "Inter", "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans:
+    "Inter", "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
 }
 
 /* ============================================================
@@ -90,70 +92,70 @@
   --radius: 0.6rem;
 
   /* Backgrounds */
-  --background: #FFFCF5;         /* Warm Surface — near-cream */
-  --surface: #F6F4EF;            /* Warm Neutral */
-  --card: #FFFFFF;
+  --background: #fffcf5; /* Warm Surface — near-cream */
+  --surface: #f6f4ef; /* Warm Neutral */
+  --card: #ffffff;
   --card-foreground: #252321;
 
   /* Popovers */
-  --popover: #FFFFFF;
+  --popover: #ffffff;
   --popover-foreground: #252321;
 
   /* Foreground */
-  --foreground: #252321;         /* Rich near-black */
+  --foreground: #252321; /* Rich near-black */
 
   /* PRIMARY = Sunlit Amber */
-  --primary: #C27F00;            /* Deep readable amber */
-  --primary-foreground: #FFFCF5;
+  --primary: #c27f00; /* Deep readable amber */
+  --primary-foreground: #fffcf5;
 
   /* Brand Amber family */
-  --brand: #C27F00;
-  --brand-foreground: #FFFCF5;
-  --brand-soft: #FEF3D8;         /* Very soft amber tint */
+  --brand: #c27f00;
+  --brand-foreground: #fffcf5;
+  --brand-soft: #fef3d8; /* Very soft amber tint */
 
   /* Neutrals */
-  --secondary: #F6F4EF;
-  --secondary-foreground: #3A3530;
-  --muted: #F0EDE6;
-  --muted-foreground: #746F67;
-  --accent: #F6F4EF;
+  --secondary: #f6f4ef;
+  --secondary-foreground: #3a3530;
+  --muted: #f0ede6;
+  --muted-foreground: #746f67;
+  --accent: #f6f4ef;
   --accent-foreground: #252321;
 
   /* Destructive */
-  --destructive: #C0392B;
-  --destructive-foreground: #FFFCF5;
+  --destructive: #c0392b;
+  --destructive-foreground: #fffcf5;
 
   /* Semantic status colors (NOT amber) */
-  --success: #1D7D4B;
-  --success-soft: #E6F6ED;
-  --warning: #A05C00;
-  --warning-soft: #FEF3D8;
-  --danger: #C0392B;
-  --danger-soft: #FDECEA;
-  --info: #1A6FA8;
-  --info-soft: #E8F3FC;
+  --success: #1d7d4b;
+  --success-soft: #e6f6ed;
+  --warning: #a05c00;
+  --warning-soft: #fef3d8;
+  --danger: #c0392b;
+  --danger-soft: #fdecea;
+  --info: #1a6fa8;
+  --info-soft: #e8f3fc;
 
   /* Borders & inputs */
-  --border: #E8E1D6;
-  --input: #E8E1D6;
-  --ring: #D99000;               /* Amber focus ring */
+  --border: #e8e1d6;
+  --input: #e8e1d6;
+  --ring: #d99000; /* Amber focus ring */
 
   /* Charts — amber-led warm palette */
-  --chart-1: #D99000;            /* Primary Amber */
-  --chart-2: #1A6FA8;            /* Info Blue */
-  --chart-3: #1D7D4B;            /* Success Green */
-  --chart-4: #8B5CF6;            /* Accent Purple */
-  --chart-5: #C0392B;            /* Danger Red */
+  --chart-1: #d99000; /* Primary Amber */
+  --chart-2: #1a6fa8; /* Info Blue */
+  --chart-3: #1d7d4b; /* Success Green */
+  --chart-4: #8b5cf6; /* Accent Purple */
+  --chart-5: #c0392b; /* Danger Red */
 
   /* Sidebar — slightly warmer than background */
-  --sidebar: #FFF9ED;            /* Warm Cream */
-  --sidebar-foreground: #3A3530;
-  --sidebar-primary: #C27F00;
-  --sidebar-primary-foreground: #FFFCF5;
-  --sidebar-accent: #FEF3D8;
-  --sidebar-accent-foreground: #3A3530;
-  --sidebar-border: #E8E1D6;
-  --sidebar-ring: #D99000;
+  --sidebar: #fff9ed; /* Warm Cream */
+  --sidebar-foreground: #3a3530;
+  --sidebar-primary: #c27f00;
+  --sidebar-primary-foreground: #fffcf5;
+  --sidebar-accent: #fef3d8;
+  --sidebar-accent-foreground: #3a3530;
+  --sidebar-border: #e8e1d6;
+  --sidebar-ring: #d99000;
 }
 
 /* ============================================================
@@ -163,70 +165,70 @@
    ============================================================ */
 .dark {
   /* Backgrounds — warm dark browns, not cold greys */
-  --background: #171512;         /* Dark Background */
-  --surface: #1D1A16;            /* Slightly elevated */
-  --card: #211F1B;               /* Dark Surface */
-  --card-foreground: #F5EFE4;
+  --background: #171512; /* Dark Background */
+  --surface: #1d1a16; /* Slightly elevated */
+  --card: #211f1b; /* Dark Surface */
+  --card-foreground: #f5efe4;
 
   /* Popovers */
-  --popover: #29261F;            /* Dark Elevated Surface */
-  --popover-foreground: #F5EFE4;
+  --popover: #29261f; /* Dark Elevated Surface */
+  --popover-foreground: #f5efe4;
 
   /* Foreground — warm cream */
-  --foreground: #F5EFE4;
+  --foreground: #f5efe4;
 
   /* Primary — bright amber for dark bg */
-  --primary: #E6A500;
+  --primary: #e6a500;
   --primary-foreground: #171512;
 
   /* Brand */
-  --brand: #E6A500;
+  --brand: #e6a500;
   --brand-foreground: #171512;
-  --brand-soft: #3A2D00;         /* Very dark amber tint */
+  --brand-soft: #3a2d00; /* Very dark amber tint */
 
   /* Neutrals */
-  --secondary: #29261F;
-  --secondary-foreground: #D6CCBC;
-  --muted: #29261F;
+  --secondary: #29261f;
+  --secondary-foreground: #d6ccbc;
+  --muted: #29261f;
   --muted-foreground: #928880;
-  --accent: #2E2B22;
-  --accent-foreground: #F5EFE4;
+  --accent: #2e2b22;
+  --accent-foreground: #f5efe4;
 
   /* Destructive */
-  --destructive: #E05050;
+  --destructive: #e05050;
   --destructive-foreground: #171512;
 
   /* Semantic status */
-  --success: #4ADE80;
+  --success: #4ade80;
   --success-soft: #143020;
-  --warning: #FBBF24;
-  --warning-soft: #2A1E00;
-  --danger: #F87171;
-  --danger-soft: #3A1010;
-  --info: #60A5FA;
-  --info-soft: #0D2240;
+  --warning: #fbbf24;
+  --warning-soft: #2a1e00;
+  --danger: #f87171;
+  --danger-soft: #3a1010;
+  --info: #60a5fa;
+  --info-soft: #0d2240;
 
   /* Borders & inputs */
-  --border: rgba(255, 248, 230, 0.10);
+  --border: rgba(255, 248, 230, 0.1);
   --input: rgba(255, 248, 230, 0.14);
-  --ring: #E6A500;
+  --ring: #e6a500;
 
   /* Charts */
-  --chart-1: #E6A500;
-  --chart-2: #60A5FA;
-  --chart-3: #4ADE80;
-  --chart-4: #A78BFA;
-  --chart-5: #F87171;
+  --chart-1: #e6a500;
+  --chart-2: #60a5fa;
+  --chart-3: #4ade80;
+  --chart-4: #a78bfa;
+  --chart-5: #f87171;
 
   /* Sidebar */
-  --sidebar: #1A1710;            /* Slightly warmer than bg */
-  --sidebar-foreground: #D6CCBC;
-  --sidebar-primary: #E6A500;
+  --sidebar: #1a1710; /* Slightly warmer than bg */
+  --sidebar-foreground: #d6ccbc;
+  --sidebar-primary: #e6a500;
   --sidebar-primary-foreground: #171512;
-  --sidebar-accent: #2E2A1A;
-  --sidebar-accent-foreground: #F5EFE4;
+  --sidebar-accent: #2e2a1a;
+  --sidebar-accent-foreground: #f5efe4;
   --sidebar-border: rgba(255, 248, 230, 0.08);
-  --sidebar-ring: #E6A500;
+  --sidebar-ring: #e6a500;
 }
 
 /* ============================================================
@@ -249,7 +251,9 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  h1, h2, h3 {
+  h1,
+  h2,
+  h3 {
     letter-spacing: -0.015em;
   }
 
@@ -266,7 +270,9 @@
 
   /* Reduced motion support */
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
+    *,
+    *::before,
+    *::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
@@ -297,7 +303,7 @@
 @utility nav-active-amber {
   position: relative;
   &::before {
-    content: '';
+    content: "";
     position: absolute;
     left: 0;
     top: 50%;

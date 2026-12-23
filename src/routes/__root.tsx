@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
   Link,
+  Navigate,
   createRootRouteWithContext,
   useRouter,
   HeadContent,
@@ -78,10 +79,18 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "TaskFlow — Smart Task & Project Management System" },
-      { name: "description", content: "TaskFlow is a modern, smart task and project management application built for high-performing teams." },
+      {
+        name: "description",
+        content:
+          "TaskFlow is a modern, smart task and project management application built for high-performing teams.",
+      },
       { name: "author", content: "TaskFlow Studio" },
       { property: "og:title", content: "TaskFlow — Smart Task & Project Management System" },
-      { property: "og:description", content: "TaskFlow is a modern, smart task and project management application built for high-performing teams." },
+      {
+        property: "og:description",
+        content:
+          "TaskFlow is a modern, smart task and project management application built for high-performing teams.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@TaskFlow" },
@@ -118,6 +127,7 @@ import { AppProvider } from "../lib/store";
 import { Toaster } from "sonner";
 import { AppShell } from "../components/shell/AppShell";
 import { useRouterState } from "@tanstack/react-router";
+import { hasApiSession } from "@/lib/api";
 
 function RootContent() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -126,6 +136,11 @@ function RootContent() {
   if (isAuthRoute) {
     return <Outlet />;
   }
+
+  // The API token is browser-only. Render nothing during SSR, then redirect
+  // visitors without a real session before any workspace UI is exposed.
+  if (typeof window === "undefined") return null;
+  if (!hasApiSession()) return <Navigate to="/login" replace />;
 
   return (
     <AppShell>

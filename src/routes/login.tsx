@@ -12,12 +12,12 @@ import {
   Layers,
   Users,
   Calendar,
-  Star,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { loginWithApi } from "@/lib/api";
 
 export const Route = createFileRoute("/login")({
   component: LoginPage,
@@ -27,7 +27,7 @@ type LoginState = "idle" | "loading" | "success" | "error";
 
 function LoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState("jinkal@taskflowstudio.com");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
@@ -50,15 +50,13 @@ function LoginPage() {
     if (!validate()) return;
 
     setState("loading");
-    await new Promise((r) => setTimeout(r, 1400));
-
-    // Mock auth: accept any password for demo email
-    if (email === "jinkal@taskflowstudio.com") {
+    try {
+      await loginWithApi({ email: email.trim(), password });
       setState("success");
-      setTimeout(() => navigate({ to: "/dashboard" }), 800);
-    } else {
+      navigate({ to: "/dashboard" });
+    } catch (apiError) {
       setState("error");
-      setErrorMsg("Invalid credentials. Try jinkal@taskflowstudio.com with any password.");
+      setErrorMsg(apiError instanceof Error ? apiError.message : "Unable to sign in.");
     }
   };
 
@@ -78,14 +76,18 @@ function LoginPage() {
               T
             </div>
             <div>
-              <span className="text-xl font-bold tracking-tight text-stone-100 block">TaskFlow</span>
-              <span className="text-[10px] font-medium text-amber-400/80 tracking-wide uppercase">Smart Workspace</span>
+              <span className="text-xl font-bold tracking-tight text-stone-100 block">
+                TaskFlow
+              </span>
+              <span className="text-[10px] font-medium text-amber-400/80 tracking-wide uppercase">
+                Smart Workspace
+              </span>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 rounded-full border border-amber-500/20 bg-amber-950/40 px-3 py-1 text-xs font-medium text-amber-300 backdrop-blur">
             <Sparkles className="size-3.5 text-amber-400" />
-            <span>AI-Powered v2.4</span>
+            <span>Workspace management</span>
           </div>
         </div>
 
@@ -105,7 +107,8 @@ function LoginPage() {
             </h1>
 
             <p className="max-w-md text-sm leading-relaxed text-stone-300/80">
-              Transform chaos into clarity. Real-time Kanban boards, intelligent AI briefing assistants, and automated team workload balancing in one seamless space.
+              Transform chaos into clarity. Real-time Kanban boards, intelligent AI briefing
+              assistants, and automated team workload balancing in one seamless space.
             </p>
           </div>
 
@@ -128,29 +131,8 @@ function LoginPage() {
           </div>
         </div>
 
-        {/* Bottom stats / proof footer */}
-        <div className="relative z-10 flex items-center justify-between border-t border-stone-800/80 pt-5">
-          <div className="flex items-center gap-3">
-            <div className="flex -space-x-2">
-              {["#F59E0B", "#3B82F6", "#10B981", "#8B5CF6"].map((color, idx) => (
-                <div
-                  key={idx}
-                  className="grid size-7 place-items-center rounded-full border-2 border-stone-950 text-[10px] font-bold text-white shadow"
-                  style={{ backgroundColor: color }}
-                >
-                  {["JM", "RM", "NK", "AM"][idx]}
-                </div>
-              ))}
-            </div>
-            <div>
-              <div className="flex items-center gap-1 text-xs font-bold text-stone-200">
-                <Star className="size-3 text-amber-400 fill-amber-400" /> 4.9/5 Rating
-              </div>
-              <p className="text-[10px] text-stone-400">Trusted by 500+ product teams</p>
-            </div>
-          </div>
-
-          <span className="text-[11px] font-medium text-stone-400">TaskFlow Studio</span>
+        <div className="relative z-10 border-t border-stone-800/80 pt-5 text-xs text-stone-400">
+          Create a workspace to organize your projects and tasks.
         </div>
       </div>
 
@@ -229,10 +211,7 @@ function LoginPage() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Label htmlFor="login-password">Password</Label>
-                  <Link
-                    to="/forgot-password"
-                    className="text-xs text-brand hover:underline"
-                  >
+                  <Link to="/forgot-password" className="text-xs text-brand hover:underline">
                     Forgot password?
                   </Link>
                 </div>
@@ -248,7 +227,10 @@ function LoginPage() {
                       if (errors.password) setErrors(({ password, ...rest }) => rest);
                       if (state === "error") setState("idle");
                     }}
-                    className={cn("pr-10", errors.password && "border-danger focus-visible:ring-danger")}
+                    className={cn(
+                      "pr-10",
+                      errors.password && "border-danger focus-visible:ring-danger",
+                    )}
                     aria-invalid={!!errors.password}
                     aria-describedby={errors.password ? "login-password-error" : undefined}
                   />
@@ -304,16 +286,12 @@ function LoginPage() {
           )}
 
           {/* Demo hint */}
-          <div className="rounded-lg border border-brand/20 bg-brand-soft/30 px-4 py-3 text-xs text-muted-foreground">
-            <span className="font-semibold text-brand">Demo: </span>
-            Use <code className="rounded bg-brand-soft px-1 py-0.5 text-brand">jinkal@taskflowstudio.com</code> with any password.
-          </div>
 
           {/* Register link */}
           <p className="text-center text-sm text-muted-foreground">
             Don't have an account?{" "}
             <Link to="/register" className="font-medium text-brand hover:underline">
-              Create one free
+              Create account
             </Link>
           </p>
         </div>

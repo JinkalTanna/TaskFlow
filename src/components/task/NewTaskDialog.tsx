@@ -1,19 +1,41 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ChevronDown, Loader2 } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useApp } from "@/lib/store";
 import { priorityLabels, priorityOrder, statusLabels, statusOrder } from "@/lib/format";
 import type { TaskPriority, TaskStatus } from "@/data/types";
 
 export function NewTaskDialog() {
-  const { newTaskOpen, setNewTaskOpen, newTaskDefaults, projects, users, createTask, labels, tasks } = useApp();
+  const {
+    newTaskOpen,
+    setNewTaskOpen,
+    newTaskDefaults,
+    projects,
+    users,
+    createTask,
+    labels,
+    tasks,
+  } = useApp();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [projectId, setProjectId] = useState(projects[0]?.id ?? "p-1");
@@ -24,7 +46,9 @@ export function NewTaskDialog() {
   const [startDate, setStartDate] = useState("");
   const [estimate, setEstimate] = useState("");
   const [label, setLabel] = useState("none");
-  const [recurrence, setRecurrence] = useState<"none" | "daily" | "weekly" | "monthly" | "custom">("none");
+  const [recurrence, setRecurrence] = useState<"none" | "daily" | "weekly" | "monthly" | "custom">(
+    "none",
+  );
   const [dependsOn, setDependsOn] = useState("none");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -79,7 +103,9 @@ export function NewTaskDialog() {
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New task</DialogTitle>
-          <DialogDescription>Add a task to your workspace. Only a title is required.</DialogDescription>
+          <DialogDescription>
+            Add a task to your workspace. Only a title is required.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-1.5">
@@ -164,7 +190,12 @@ export function NewTaskDialog() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="task-due">Due date</Label>
-              <Input id="task-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+              <Input
+                id="task-due"
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="task-label">Label</Label>
@@ -197,15 +228,31 @@ export function NewTaskDialog() {
 
           <Collapsible open={advanced} onOpenChange={setAdvanced}>
             <CollapsibleTrigger asChild>
-              <Button type="button" variant="ghost" size="sm" className="gap-1 px-0 text-muted-foreground">
-                <ChevronDown className={advanced ? "size-4 rotate-180 transition-transform" : "size-4 transition-transform"} />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="gap-1 px-0 text-muted-foreground"
+              >
+                <ChevronDown
+                  className={
+                    advanced
+                      ? "size-4 rotate-180 transition-transform"
+                      : "size-4 transition-transform"
+                  }
+                />
                 Advanced options
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="task-start">Start date</Label>
-                <Input id="task-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+                <Input
+                  id="task-start"
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="task-estimate">Estimate (hours)</Label>
@@ -220,7 +267,10 @@ export function NewTaskDialog() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="task-recurrence">Recurrence</Label>
-                <Select value={recurrence} onValueChange={(v) => setRecurrence(v as typeof recurrence)}>
+                <Select
+                  value={recurrence}
+                  onValueChange={(v) => setRecurrence(v as typeof recurrence)}
+                >
                   <SelectTrigger id="task-recurrence">
                     <SelectValue />
                   </SelectTrigger>

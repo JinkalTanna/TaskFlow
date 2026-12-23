@@ -71,7 +71,14 @@ const moreItems = navItems.filter((i) =>
 
 function SyncIndicator() {
   const { sync } = useApp();
-  const text = sync === "saving" ? "Saving…" : sync === "saved" ? "Saved" : sync === "syncing" ? "Syncing…" : "Updated just now";
+  const text =
+    sync === "saving"
+      ? "Saving…"
+      : sync === "saved"
+        ? "Saved"
+        : sync === "syncing"
+          ? "Syncing…"
+          : "Updated just now";
   return (
     <span className="hidden text-xs text-muted-foreground lg:inline" aria-live="polite">
       {text}
@@ -81,7 +88,18 @@ function SyncIndicator() {
 
 function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
   const { workspaces, workspaceId, setWorkspaceId } = useApp();
-  const active = workspaces.find((w) => w.id === workspaceId)!;
+  const active = workspaces.find((w) => w.id === workspaceId);
+  if (!active) {
+    return (
+      <div
+        className="flex h-9 items-center gap-2 rounded-md border border-border bg-card px-2"
+        aria-label="Loading workspace"
+      >
+        <span className="size-6 animate-pulse rounded bg-muted" />
+        {!compact && <span className="h-3 w-24 animate-pulse rounded bg-muted" />}
+      </div>
+    );
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -94,8 +112,12 @@ function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
           </span>
           {!compact && (
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium leading-tight">{active.name}</span>
-              <span className="block truncate text-[11px] text-muted-foreground">{active.plan}</span>
+              <span className="block truncate text-sm font-medium leading-tight">
+                {active.name}
+              </span>
+              <span className="block truncate text-[11px] text-muted-foreground">
+                {active.plan}
+              </span>
             </span>
           )}
           <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
@@ -105,7 +127,9 @@ function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
         <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
         {workspaces.map((w) => (
           <DropdownMenuItem key={w.id} onSelect={() => setWorkspaceId(w.id)}>
-            <span className="grid size-5 place-items-center rounded bg-muted text-[10px] font-bold">{w.initials}</span>
+            <span className="grid size-5 place-items-center rounded bg-muted text-[10px] font-bold">
+              {w.initials}
+            </span>
             <span className="flex-1 truncate">{w.name}</span>
             {w.id === workspaceId && <Check className="size-4 text-brand" aria-hidden />}
           </DropdownMenuItem>
@@ -127,20 +151,29 @@ function ThemeMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => setTheme("light")}>
-          <Sun className="size-4" /> Light {theme === "light" && <Check className="ml-auto size-4" />}
+          <Sun className="size-4" /> Light{" "}
+          {theme === "light" && <Check className="ml-auto size-4" />}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setTheme("dark")}>
-          <Moon className="size-4" /> Dark {theme === "dark" && <Check className="ml-auto size-4" />}
+          <Moon className="size-4" /> Dark{" "}
+          {theme === "dark" && <Check className="ml-auto size-4" />}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setTheme("system")}>
-          <Laptop className="size-4" /> System {theme === "system" && <Check className="ml-auto size-4" />}
+          <Laptop className="size-4" /> System{" "}
+          {theme === "system" && <Check className="ml-auto size-4" />}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (() => void) | undefined }) {
+function SidebarNav({
+  collapsed,
+  onNavigate,
+}: {
+  collapsed: boolean;
+  onNavigate?: (() => void) | undefined;
+}) {
   const { notifications } = useApp();
   const unread = notifications.filter((n) => !n.read).length;
   return (
@@ -151,7 +184,9 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
             key={item.to}
             to={item.to}
             onClick={onNavigate}
-            activeProps={{ className: "bg-sidebar-accent text-sidebar-accent-foreground font-medium" }}
+            activeProps={{
+              className: "bg-sidebar-accent text-sidebar-accent-foreground font-medium",
+            }}
             className={cn(
               "flex items-center gap-3 rounded-md px-2.5 py-2 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent/70",
               collapsed && "justify-center px-0",
@@ -185,7 +220,13 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
   );
 }
 
-function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (() => void) | undefined }) {
+function SidebarBody({
+  collapsed,
+  onNavigate,
+}: {
+  collapsed: boolean;
+  onNavigate?: (() => void) | undefined;
+}) {
   const { setAiOpen } = useApp();
   return (
     <>
@@ -206,7 +247,9 @@ function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
           {!collapsed && (
             <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
               AI Assistant
-              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">Ollama</span>
+              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                Ollama
+              </span>
             </span>
           )}
         </Button>
@@ -252,12 +295,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             collapsed ? "w-[68px]" : "w-60",
           )}
         >
-          <div className={cn("flex items-center gap-2 border-b border-sidebar-border px-3 py-3", collapsed && "justify-center px-2")}>
+          <div
+            className={cn(
+              "flex items-center gap-2 border-b border-sidebar-border px-3 py-3",
+              collapsed && "justify-center px-2",
+            )}
+          >
             <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand text-sm font-bold text-brand-foreground">
               T
             </span>
             {!collapsed && (
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">TaskFlow</span>
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">
+                TaskFlow
+              </span>
             )}
             <Button
               variant="ghost"
@@ -271,7 +321,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           {collapsed && (
             <div className="px-2 pt-2">
-              <Button variant="ghost" size="icon" className="w-full" onClick={() => setCollapsed(false)} aria-label="Expand sidebar">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="w-full"
+                onClick={() => setCollapsed(false)}
+                aria-label="Expand sidebar"
+              >
                 <PanelLeftOpen className="size-4" aria-hidden />
               </Button>
             </div>
@@ -285,7 +341,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="flex h-14 items-center gap-2 px-3 sm:px-4">
               <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
                 <SheetTrigger asChild>
-                  <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open navigation">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="md:hidden"
+                    aria-label="Open navigation"
+                  >
                     <Menu className="size-5" aria-hidden />
                   </Button>
                 </SheetTrigger>
@@ -305,16 +366,28 @@ export function AppShell({ children }: { children: ReactNode }) {
                   className="flex w-full max-w-md items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent"
                 >
                   <Search className="size-4 shrink-0" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate text-left">Search tasks, projects, people…</span>
-                  <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px]">⌘K</kbd>
+                  <span className="min-w-0 flex-1 truncate text-left">
+                    Search tasks, projects, people…
+                  </span>
+                  <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px]">
+                    ⌘K
+                  </kbd>
                 </button>
               </div>
 
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold md:hidden">TaskFlow</span>
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold md:hidden">
+                TaskFlow
+              </span>
 
               <div className="flex shrink-0 items-center gap-1">
                 <SyncIndicator />
-                <Button variant="ghost" size="icon" className="md:hidden" aria-label="Search" onClick={() => setPaletteOpen(true)}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="md:hidden"
+                  aria-label="Search"
+                  onClick={() => setPaletteOpen(true)}
+                >
                   <Search className="size-5" aria-hidden />
                 </Button>
                 <Button
@@ -342,7 +415,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <DropdownMenuContent align="end" className="w-56">
                     <DropdownMenuLabel>
                       <div className="truncate text-sm font-medium">{currentUser.name}</div>
-                      <div className="truncate text-xs font-normal text-muted-foreground">{currentUser.email}</div>
+                      <div className="truncate text-xs font-normal text-muted-foreground">
+                        {currentUser.email}
+                      </div>
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem asChild>

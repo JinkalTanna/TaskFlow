@@ -35,7 +35,7 @@ import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { formatDate } from "@/lib/format";
 import { toast } from "sonner";
-import type { TaskFile } from "@/data/types";
+import type { TaskFile, User } from "@/data/types";
 
 const fileTypeIcon: Record<string, typeof File> = {
   Figma: FileCode,
@@ -69,7 +69,7 @@ function FileRow({
   onDelete,
 }: {
   file: TaskFile;
-  uploader: { name: string; initials: string; color: string } | undefined;
+  uploader: User | undefined;
   onDelete: () => void;
 }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -96,7 +96,7 @@ function FileRow({
 
         {/* Uploader */}
         <div className="hidden items-center gap-2 sm:flex">
-          <UserAvatar user={uploader as any} size="xs" />
+          <UserAvatar user={uploader} size="xs" />
           <span className="text-xs text-muted-foreground">{uploader?.name ?? "Unknown"}</span>
         </div>
 
@@ -246,7 +246,10 @@ export function FilesView() {
         <div className="flex items-center gap-2 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">
           <AlertCircle className="size-4 shrink-0" />
           {uploadError}
-          <button className="ml-auto text-danger/70 hover:text-danger" onClick={() => setUploadError(null)}>
+          <button
+            className="ml-auto text-danger/70 hover:text-danger"
+            onClick={() => setUploadError(null)}
+          >
             ✕
           </button>
         </div>

@@ -75,7 +75,12 @@ export function ProfileView() {
             </div>
 
             {!editing && (
-              <Button variant="outline" size="sm" onClick={() => setEditing(true)} className="gap-1.5 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setEditing(true)}
+                className="gap-1.5 shrink-0"
+              >
                 <Edit3 className="size-3.5" /> Edit
               </Button>
             )}
@@ -93,11 +98,7 @@ export function ProfileView() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="profile-name">Full name</Label>
-                <Input
-                  id="profile-name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
+                <Input id="profile-name" value={name} onChange={(e) => setName(e.target.value)} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="profile-email">Email</Label>
@@ -154,11 +155,7 @@ export function ProfileView() {
               <p className="text-sm font-medium">Two-factor authentication</p>
               <p className="text-xs text-muted-foreground">Not enabled</p>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => toast.info("2FA setup coming soon")}
-            >
+            <Button variant="outline" size="sm" onClick={() => toast.info("2FA setup coming soon")}>
               Enable 2FA
             </Button>
           </div>

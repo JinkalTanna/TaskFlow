@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { registerWithApi } from "@/lib/api";
 
 export const Route = createFileRoute("/register")({
   component: RegisterPage,
@@ -38,7 +39,10 @@ function PasswordStrength({ password }: { password: string }) {
       </div>
       <div className="flex items-center justify-between">
         <span className="text-[11px] text-muted-foreground">
-          {checks.filter((c) => c.pass).map((c) => c.label).join(" · ")}
+          {checks
+            .filter((c) => c.pass)
+            .map((c) => c.label)
+            .join(" · ")}
         </span>
         <span
           className={cn(
@@ -62,7 +66,14 @@ function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [state, setState] = useState<"idle" | "loading" | "success" | "error">("idle");
-  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; confirm?: string; agreed?: string }>({});
+  const [submitError, setSubmitError] = useState("");
+  const [errors, setErrors] = useState<{
+    name?: string;
+    email?: string;
+    password?: string;
+    confirm?: string;
+    agreed?: string;
+  }>({});
 
   const validate = () => {
     const e: typeof errors = {};
@@ -81,9 +92,15 @@ function RegisterPage() {
     e.preventDefault();
     if (!validate()) return;
     setState("loading");
-    await new Promise((r) => setTimeout(r, 1400));
-    setState("success");
-    setTimeout(() => navigate({ to: "/dashboard" }), 1000);
+    try {
+      await registerWithApi({ name: name.trim(), email: email.trim(), password });
+      setState("success");
+      setTimeout(() => navigate({ to: "/dashboard" }), 1000);
+      return;
+    } catch (apiError) {
+      setSubmitError(apiError instanceof Error ? apiError.message : "Unable to create account.");
+      setState("error");
+    }
   };
 
   return (
@@ -112,6 +129,13 @@ function RegisterPage() {
                 <p className="text-sm font-medium text-success">Account created!</p>
                 <p className="text-xs text-muted-foreground">Setting up your workspace…</p>
               </div>
+            </div>
+          )}
+
+          {state === "error" && (
+            <div className="flex items-center gap-3 rounded-xl border border-danger/30 bg-danger-soft/60 px-4 py-3">
+              <AlertCircle className="size-5 shrink-0 text-danger" />
+              <p className="text-sm text-danger">{submitError}</p>
             </div>
           )}
 
@@ -188,17 +212,29 @@ function RegisterPage() {
                     onChange={(e) => setAgreed(e.target.checked)}
                     className="mt-0.5 size-4 accent-brand rounded"
                   />
-                  <Label htmlFor="reg-terms" className="text-sm font-normal cursor-pointer leading-relaxed">
+                  <Label
+                    htmlFor="reg-terms"
+                    className="text-sm font-normal cursor-pointer leading-relaxed"
+                  >
                     I agree to the{" "}
-                    <a href="#" className="text-brand hover:underline">Terms of Service</a>
-                    {" "}and{" "}
-                    <a href="#" className="text-brand hover:underline">Privacy Policy</a>
+                    <a href="#" className="text-brand hover:underline">
+                      Terms of Service
+                    </a>{" "}
+                    and{" "}
+                    <a href="#" className="text-brand hover:underline">
+                      Privacy Policy
+                    </a>
                   </Label>
                 </div>
                 {errors.agreed && <p className="text-xs text-danger">{errors.agreed}</p>}
               </div>
 
-              <Button type="submit" className="w-full font-semibold" size="lg" disabled={state === "loading"}>
+              <Button
+                type="submit"
+                className="w-full font-semibold"
+                size="lg"
+                disabled={state === "loading"}
+              >
                 {state === "loading" ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />

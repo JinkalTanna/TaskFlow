@@ -16,12 +16,18 @@ function ForgotPasswordPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) { setError("Email is required"); return; }
-    if (!/\S+@\S+\.\S+/.test(email)) { setError("Enter a valid email address"); return; }
+    if (!email.trim()) {
+      setError("Email is required");
+      return;
+    }
+    if (!/\S+@\S+\.\S+/.test(email)) {
+      setError("Enter a valid email address");
+      return;
+    }
     setError("");
-    setState("loading");
-    await new Promise((r) => setTimeout(r, 1200));
-    setState("sent");
+    setError(
+      "Password reset email delivery is not configured yet. Contact your workspace administrator.",
+    );
   };
 
   return (
@@ -96,7 +102,12 @@ function ForgotPasswordPage() {
                   {error && <p className="text-xs text-danger">{error}</p>}
                 </div>
 
-                <Button type="submit" className="w-full font-semibold" size="lg" disabled={state === "loading"}>
+                <Button
+                  type="submit"
+                  className="w-full font-semibold"
+                  size="lg"
+                  disabled={state === "loading"}
+                >
                   {state === "loading" ? (
                     <>
                       <Loader2 className="size-4 animate-spin" />

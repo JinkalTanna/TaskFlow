@@ -17,7 +17,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -113,7 +119,9 @@ export function ProjectsView() {
             <DialogContent className="sm:max-w-md">
               <DialogHeader>
                 <DialogTitle>Create Project</DialogTitle>
-                <DialogDescription>Start a new initiative and organize tasks under it.</DialogDescription>
+                <DialogDescription>
+                  Start a new initiative and organize tasks under it.
+                </DialogDescription>
               </DialogHeader>
               <form onSubmit={handleCreateProject} className="space-y-4">
                 <div className="grid grid-cols-3 gap-3">
@@ -230,8 +238,12 @@ export function ProjectsView() {
       {/* Projects Grid */}
       {filteredProjects.length === 0 ? (
         <div className="py-16 text-center rounded-xl border border-dashed border-border bg-card">
-          <p className="text-sm font-medium text-foreground">No projects match the selected filter</p>
-          <p className="text-xs text-muted-foreground mt-1">Try clearing your filters or creating a new project.</p>
+          <p className="text-sm font-medium text-foreground">
+            No projects match the selected filter
+          </p>
+          <p className="text-xs text-muted-foreground mt-1">
+            Try clearing your filters or creating a new project.
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -282,7 +294,11 @@ export function ProjectsView() {
 
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                          <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-7 text-muted-foreground hover:text-foreground"
+                          >
                             <MoreVertical className="size-4" />
                           </Button>
                         </DropdownMenuTrigger>

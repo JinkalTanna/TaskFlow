@@ -28,7 +28,13 @@ const priorityGlyph: Record<TaskPriority, string> = {
   low: "–",
 };
 
-export function PriorityBadge({ priority, className }: { priority: TaskPriority; className?: string }) {
+export function PriorityBadge({
+  priority,
+  className,
+}: {
+  priority: TaskPriority;
+  className?: string;
+}) {
   return (
     <span
       className={cn(
@@ -79,7 +85,11 @@ export function UserAvatar({
   return (
     <span className={cn("relative inline-flex shrink-0", className)}>
       <span
-        className={cn("inline-flex items-center justify-center rounded-full font-semibold", user.color, sizes[size])}
+        className={cn(
+          "inline-flex items-center justify-center rounded-full font-semibold",
+          user.color,
+          sizes[size],
+        )}
         title={user.name}
         aria-label={user.name}
       >

@@ -40,7 +40,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { PageHeader, UserAvatar, PresenceDot, EmptyState } from "@/components/common/bits";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -65,13 +71,8 @@ function WorkloadBar({ count, max }: { count: number; max: number }) {
   const pct = max > 0 ? Math.round((count / max) * 100) : 0;
   const level = pct >= 80 ? "overloaded" : pct >= 50 ? "high" : "balanced";
   const barColor =
-    level === "overloaded"
-      ? "bg-danger"
-      : level === "high"
-        ? "bg-warning"
-        : "bg-success";
-  const label =
-    level === "overloaded" ? "Overloaded" : level === "high" ? "High" : "Balanced";
+    level === "overloaded" ? "bg-danger" : level === "high" ? "bg-warning" : "bg-success";
+  const label = level === "overloaded" ? "Overloaded" : level === "high" ? "High" : "Balanced";
 
   return (
     <div className="space-y-1">
@@ -100,7 +101,13 @@ function WorkloadBar({ count, max }: { count: number; max: number }) {
   );
 }
 
-function MemberCard({ user, taskCount, completedCount, overdueCount, maxTasks }: {
+function MemberCard({
+  user,
+  taskCount,
+  completedCount,
+  overdueCount,
+  maxTasks,
+}: {
   user: User;
   taskCount: number;
   completedCount: number;
@@ -157,7 +164,11 @@ function MemberCard({ user, taskCount, completedCount, overdueCount, maxTasks }:
               {!isCurrentUser && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" className="size-7 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 opacity-0 group-hover:opacity-100 transition-opacity"
+                    >
                       <MoreHorizontal className="size-4" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -231,8 +242,8 @@ function MemberCard({ user, taskCount, completedCount, overdueCount, maxTasks }:
           <AlertDialogHeader>
             <AlertDialogTitle>Remove {user.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will remove {user.name} from the workspace. They will lose access to all
-              projects and tasks.
+              This will remove {user.name} from the workspace. They will lose access to all projects
+              and tasks.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -265,7 +276,9 @@ export function TeamView() {
 
   const maxTasks = Math.max(
     1,
-    ...users.map((u) => tasks.filter((t) => t.assigneeId === u.id && t.status !== "completed").length),
+    ...users.map(
+      (u) => tasks.filter((t) => t.assigneeId === u.id && t.status !== "completed").length,
+    ),
   );
 
   const stats = {
@@ -274,7 +287,9 @@ export function TeamView() {
     admins: users.filter((u) => u.role === "Admin" || u.role === "Owner").length,
   };
 
-  const selectedUserTasks = selectedUser ? tasks.filter((t) => t.assigneeId === selectedUser.id) : [];
+  const selectedUserTasks = selectedUser
+    ? tasks.filter((t) => t.assigneeId === selectedUser.id)
+    : [];
 
   return (
     <div className="space-y-6">
@@ -429,7 +444,9 @@ export function TeamView() {
               {selectedUser && <UserAvatar user={selectedUser} size="md" showPresence />}
               <div>
                 <span className="font-bold">{selectedUser?.name}</span>
-                <span className="block text-xs font-normal text-muted-foreground">{selectedUser?.title} · {selectedUser?.role}</span>
+                <span className="block text-xs font-normal text-muted-foreground">
+                  {selectedUser?.title} · {selectedUser?.role}
+                </span>
               </div>
             </DialogTitle>
           </DialogHeader>
@@ -439,12 +456,19 @@ export function TeamView() {
             </h4>
             <div className="max-h-[300px] overflow-y-auto space-y-2 pr-1">
               {selectedUserTasks.length === 0 ? (
-                <p className="py-6 text-center text-xs text-muted-foreground">No tasks assigned to this member.</p>
+                <p className="py-6 text-center text-xs text-muted-foreground">
+                  No tasks assigned to this member.
+                </p>
               ) : (
                 selectedUserTasks.map((t) => (
-                  <div key={t.id} className="flex items-center justify-between rounded-lg border border-border bg-card p-2.5 text-xs">
+                  <div
+                    key={t.id}
+                    className="flex items-center justify-between rounded-lg border border-border bg-card p-2.5 text-xs"
+                  >
                     <span className="font-medium text-foreground truncate">{t.title}</span>
-                    <span className="font-mono text-[10px] text-muted-foreground uppercase">{t.status.replace("_", " ")}</span>
+                    <span className="font-mono text-[10px] text-muted-foreground uppercase">
+                      {t.status.replace("_", " ")}
+                    </span>
                   </div>
                 ))
               )}

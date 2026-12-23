@@ -33,7 +33,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import { PriorityBadge, StatusBadge, UserAvatar, ProgressBar } from "@/components/common/bits";
 import { useApp } from "@/lib/store";
-import { formatDate, formatShortDate, healthClasses, healthLabels, isOverdue, relativeTime } from "@/lib/format";
+import {
+  formatDate,
+  formatShortDate,
+  healthClasses,
+  healthLabels,
+  isOverdue,
+  relativeTime,
+} from "@/lib/format";
 import { toast } from "sonner";
 
 export function DashboardView() {
@@ -50,7 +57,9 @@ export function DashboardView() {
     createTask,
   } = useApp();
 
-  const [taskTab, setTaskTab] = useState<"all" | "mine" | "in_progress" | "due_soon" | "completed">("all");
+  const [taskTab, setTaskTab] = useState<"all" | "mine" | "in_progress" | "due_soon" | "completed">(
+    "all",
+  );
   const [taskSearch, setTaskSearch] = useState("");
   const [quickTitle, setQuickTitle] = useState("");
 
@@ -121,17 +130,15 @@ export function DashboardView() {
               Welcome back, {currentUser.name.split(" ")[0]} 👋
             </h1>
             <p className="text-sm text-muted-foreground">
-              You have <span className="font-semibold text-foreground">{stats.urgent} urgent</span> and{" "}
-              <span className="font-semibold text-foreground">{stats.inProgress} in-progress</span> tasks
-              requiring attention today.
+              You have <span className="font-semibold text-foreground">{stats.urgent} urgent</span>{" "}
+              and{" "}
+              <span className="font-semibold text-foreground">{stats.inProgress} in-progress</span>{" "}
+              tasks requiring attention today.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <Button
-              onClick={() => setNewTaskOpen(true)}
-              className="gap-1.5 shadow-sm font-medium"
-            >
+            <Button onClick={() => setNewTaskOpen(true)} className="gap-1.5 shadow-sm font-medium">
               <Plus className="size-4" /> New Task
             </Button>
             <Button
@@ -154,7 +161,9 @@ export function DashboardView() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Card className="border-border/80 bg-card shadow-xs transition-all hover:shadow-md">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Active Tasks</CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Active Tasks
+            </CardTitle>
             <div className="grid size-7 place-items-center rounded-lg bg-brand-soft text-brand">
               <ListChecks className="size-4" />
             </div>
@@ -179,13 +188,17 @@ export function DashboardView() {
           </CardHeader>
           <CardContent className="space-y-1">
             <div className="text-2xl font-bold tracking-tight">{stats.inProgress}</div>
-            <div className="text-[11px] text-muted-foreground">Across {projects.length} active projects</div>
+            <div className="text-[11px] text-muted-foreground">
+              Across {projects.length} active projects
+            </div>
           </CardContent>
         </Card>
 
         <Card className="border-border/80 bg-card shadow-xs transition-all hover:shadow-md">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Sprint Completion</CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Sprint Completion
+            </CardTitle>
             <div className="grid size-7 place-items-center rounded-lg bg-success-soft text-success">
               <CheckCircle2 className="size-4" />
             </div>
@@ -198,7 +211,9 @@ export function DashboardView() {
 
         <Card className="border-border/80 bg-card shadow-xs transition-all hover:shadow-md">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Needs Attention</CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Needs Attention
+            </CardTitle>
             <div className="grid size-7 place-items-center rounded-lg bg-danger-soft text-danger">
               <AlertCircle className="size-4" />
             </div>
@@ -224,7 +239,9 @@ export function DashboardView() {
               </div>
               <CardTitle className="text-base font-semibold">Dashboard Task Bar</CardTitle>
             </div>
-            <CardDescription className="text-xs">Quick access to workspace tasks and active tickets</CardDescription>
+            <CardDescription className="text-xs">
+              Quick access to workspace tasks and active tickets
+            </CardDescription>
           </div>
 
           {/* Inline Quick Add */}
@@ -252,7 +269,12 @@ export function DashboardView() {
                 placeholder="+ Add task directly to dashboard…"
                 className="h-8 text-xs pr-8"
               />
-              <Button type="submit" size="icon" variant="ghost" className="absolute right-0.5 top-0.5 size-7 text-brand">
+              <Button
+                type="submit"
+                size="icon"
+                variant="ghost"
+                className="absolute right-0.5 top-0.5 size-7 text-brand"
+              >
                 <Plus className="size-3.5" />
               </Button>
             </div>
@@ -265,10 +287,26 @@ export function DashboardView() {
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               {[
                 { id: "all", label: "All Tasks", count: tasks.length },
-                { id: "mine", label: "Assigned to Me", count: tasks.filter((t) => t.assigneeId === currentUser.id).length },
-                { id: "in_progress", label: "In Progress", count: tasks.filter((t) => t.status === "in_progress").length },
-                { id: "due_soon", label: "Due Soon", count: tasks.filter((t) => t.dueDate && t.status !== "completed").length },
-                { id: "completed", label: "Completed", count: tasks.filter((t) => t.status === "completed").length },
+                {
+                  id: "mine",
+                  label: "Assigned to Me",
+                  count: tasks.filter((t) => t.assigneeId === currentUser.id).length,
+                },
+                {
+                  id: "in_progress",
+                  label: "In Progress",
+                  count: tasks.filter((t) => t.status === "in_progress").length,
+                },
+                {
+                  id: "due_soon",
+                  label: "Due Soon",
+                  count: tasks.filter((t) => t.dueDate && t.status !== "completed").length,
+                },
+                {
+                  id: "completed",
+                  label: "Completed",
+                  count: tasks.filter((t) => t.status === "completed").length,
+                },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -283,7 +321,9 @@ export function DashboardView() {
                   <span>{tab.label}</span>
                   <span
                     className={`rounded-full px-1.5 py-0.2 text-[10px] ${
-                      taskTab === tab.id ? "bg-brand-foreground/20 text-brand-foreground" : "bg-muted text-muted-foreground"
+                      taskTab === tab.id
+                        ? "bg-brand-foreground/20 text-brand-foreground"
+                        : "bg-muted text-muted-foreground"
                     }`}
                   >
                     {tab.count}
@@ -319,17 +359,19 @@ export function DashboardView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {tasks.filter((t) => {
-                  if (taskTab === "mine") return t.assigneeId === currentUser.id;
-                  if (taskTab === "in_progress") return t.status === "in_progress";
-                  if (taskTab === "due_soon") return t.dueDate && t.status !== "completed";
-                  if (taskTab === "completed") return t.status === "completed";
-                  return true;
-                }).filter((t) => {
-                  if (!taskSearch.trim()) return true;
-                  const q = taskSearch.trim().toLowerCase();
-                  return t.title.toLowerCase().includes(q) || t.key.toLowerCase().includes(q);
-                }).length === 0 ? (
+                {tasks
+                  .filter((t) => {
+                    if (taskTab === "mine") return t.assigneeId === currentUser.id;
+                    if (taskTab === "in_progress") return t.status === "in_progress";
+                    if (taskTab === "due_soon") return t.dueDate && t.status !== "completed";
+                    if (taskTab === "completed") return t.status === "completed";
+                    return true;
+                  })
+                  .filter((t) => {
+                    if (!taskSearch.trim()) return true;
+                    const q = taskSearch.trim().toLowerCase();
+                    return t.title.toLowerCase().includes(q) || t.key.toLowerCase().includes(q);
+                  }).length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-8 text-center text-muted-foreground">
                       No matching tasks in dashboard task bar.
@@ -368,21 +410,33 @@ export function DashboardView() {
                               }}
                             />
                           </td>
-                          <td className="py-2 px-2 font-mono text-[11px] text-muted-foreground">{t.key}</td>
+                          <td className="py-2 px-2 font-mono text-[11px] text-muted-foreground">
+                            {t.key}
+                          </td>
                           <td className="py-2 px-2 font-medium text-foreground group-hover:text-brand transition-colors truncate max-w-[280px]">
                             {t.title}
                           </td>
-                          <td className="py-2 px-2 text-muted-foreground truncate max-w-[120px]">{proj?.name ?? "—"}</td>
-                          <td className="py-2 px-2"><StatusBadge status={t.status} /></td>
-                          <td className="py-2 px-2"><PriorityBadge priority={t.priority} /></td>
+                          <td className="py-2 px-2 text-muted-foreground truncate max-w-[120px]">
+                            {proj?.name ?? "—"}
+                          </td>
+                          <td className="py-2 px-2">
+                            <StatusBadge status={t.status} />
+                          </td>
+                          <td className="py-2 px-2">
+                            <PriorityBadge priority={t.priority} />
+                          </td>
                           <td className="py-2 px-2">
                             <div className="flex items-center gap-1.5">
                               <UserAvatar user={assignee} size="xs" />
-                              <span className="text-muted-foreground truncate max-w-[90px]">{assignee?.name ?? "Unassigned"}</span>
+                              <span className="text-muted-foreground truncate max-w-[90px]">
+                                {assignee?.name ?? "Unassigned"}
+                              </span>
                             </div>
                           </td>
                           <td className="py-2 px-2 whitespace-nowrap text-muted-foreground">
-                            <span className={isLate ? "font-semibold text-danger" : ""}>{formatShortDate(t.dueDate)}</span>
+                            <span className={isLate ? "font-semibold text-danger" : ""}>
+                              {formatShortDate(t.dueDate)}
+                            </span>
                           </td>
                         </tr>
                       );
@@ -400,8 +454,12 @@ export function DashboardView() {
         <Card className="lg:col-span-2 border-border/80 bg-card shadow-xs">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <div>
-              <CardTitle className="text-base font-semibold">Sprint Velocity & Task Activity</CardTitle>
-              <CardDescription className="text-xs">Tasks completed vs created across this week</CardDescription>
+              <CardTitle className="text-base font-semibold">
+                Sprint Velocity & Task Activity
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Tasks completed vs created across this week
+              </CardDescription>
             </div>
             <Button variant="ghost" size="sm" asChild className="text-xs">
               <Link to="/reports">
@@ -419,7 +477,12 @@ export function DashboardView() {
                       <stop offset="95%" stopColor="var(--primary)" stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
-                  <XAxis dataKey="day" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} />
+                  <XAxis
+                    dataKey="day"
+                    stroke="var(--muted-foreground)"
+                    fontSize={11}
+                    tickLine={false}
+                  />
                   <YAxis stroke="var(--muted-foreground)" fontSize={11} tickLine={false} />
                   <Tooltip
                     contentStyle={{
@@ -458,7 +521,9 @@ export function DashboardView() {
           <CardHeader className="pb-3 flex flex-row items-center justify-between">
             <div>
               <CardTitle className="text-base font-semibold">Priority Focus</CardTitle>
-              <CardDescription className="text-xs">High priority and urgent tickets</CardDescription>
+              <CardDescription className="text-xs">
+                High priority and urgent tickets
+              </CardDescription>
             </div>
             <Button variant="outline" size="sm" asChild className="h-7 text-xs px-2">
               <Link to="/tasks">All ({tasks.length})</Link>
@@ -528,7 +593,9 @@ export function DashboardView() {
           <CardHeader className="flex flex-row items-center justify-between pb-3">
             <div>
               <CardTitle className="text-base font-semibold">Active Projects Progress</CardTitle>
-              <CardDescription className="text-xs">Milestone tracking and overall health</CardDescription>
+              <CardDescription className="text-xs">
+                Milestone tracking and overall health
+              </CardDescription>
             </div>
             <Button variant="ghost" size="sm" asChild className="text-xs">
               <Link to="/projects">
@@ -594,7 +661,9 @@ export function DashboardView() {
                       <span className="text-muted-foreground">{act.action}</span>{" "}
                       <span className="font-medium text-foreground truncate">{act.target}</span>
                     </p>
-                    <span className="text-[10px] text-muted-foreground">{relativeTime(act.createdAt)}</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {relativeTime(act.createdAt)}
+                    </span>
                   </div>
                 </div>
               );

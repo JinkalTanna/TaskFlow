@@ -13,7 +13,8 @@ import type {
 
 const base = startOfDay(new Date());
 const day = (offset: number) => format(addDays(base, offset), "yyyy-MM-dd");
-const iso = (hoursAgo: number) => subHours(new Date(base.getTime() + 9 * 3600 * 1000), hoursAgo).toISOString();
+const iso = (hoursAgo: number) =>
+  subHours(new Date(base.getTime() + 9 * 3600 * 1000), hoursAgo).toISOString();
 
 export const workspaces: Workspace[] = [
   { id: "ws-1", name: "TaskFlow Studio", plan: "Pro plan", initials: "TS" },
@@ -179,7 +180,8 @@ const seeds: Seed[] = [
   },
   {
     title: "Authentication API",
-    description: "Token issuing, refresh rotation and password reset endpoints for the web and mobile clients.",
+    description:
+      "Token issuing, refresh rotation and password reset endpoints for the web and mobile clients.",
     projectId: "p-1",
     status: "in_review",
     priority: "urgent",
@@ -212,7 +214,8 @@ const seeds: Seed[] = [
   },
   {
     title: "Frontend integration for auth",
-    description: "Wire the login and register screens to the authentication service and handle session expiry.",
+    description:
+      "Wire the login and register screens to the authentication service and handle session expiry.",
     projectId: "p-1",
     status: "todo",
     priority: "high",
@@ -270,7 +273,8 @@ const seeds: Seed[] = [
   },
   {
     title: "Fix duplicate student records",
-    description: "Import job creates duplicates when the enrolment number contains trailing spaces.",
+    description:
+      "Import job creates duplicates when the enrolment number contains trailing spaces.",
     projectId: "p-2",
     status: "todo",
     priority: "urgent",
@@ -283,7 +287,8 @@ const seeds: Seed[] = [
   },
   {
     title: "Role-based access matrix",
-    description: "Define permissions for admin, faculty, student and guest roles across every ERP module.",
+    description:
+      "Define permissions for admin, faculty, student and guest roles across every ERP module.",
     projectId: "p-2",
     status: "in_review",
     priority: "high",
@@ -326,7 +331,8 @@ const seeds: Seed[] = [
   },
   {
     title: "Offline task capture spec",
-    description: "Define local cache behaviour, conflict handling and sync indicators for the mobile client.",
+    description:
+      "Define local cache behaviour, conflict handling and sync indicators for the mobile client.",
     projectId: "p-3",
     status: "in_progress",
     priority: "high",
@@ -694,7 +700,7 @@ export const notifications: AppNotification[] = [
     type: "mention",
     actorId: "u-3",
     title: "Neha mentioned you in a comment",
-    body: "\"@Jinkal the spacing tokens are updated in Files.\"",
+    body: '"@Jinkal the spacing tokens are updated in Files."',
     createdAt: iso(6),
     read: false,
     taskId: "t-1",

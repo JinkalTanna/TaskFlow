@@ -9,7 +9,13 @@ export const statusLabels: Record<TaskStatus, string> = {
   completed: "Completed",
 };
 
-export const statusOrder: TaskStatus[] = ["backlog", "todo", "in_progress", "in_review", "completed"];
+export const statusOrder: TaskStatus[] = [
+  "backlog",
+  "todo",
+  "in_progress",
+  "in_review",
+  "completed",
+];
 
 export const priorityLabels: Record<TaskPriority, string> = {
   low: "Low",

@@ -82,7 +82,9 @@ export function SettingsView() {
             </div>
             <div>
               <CardTitle className="text-base">Appearance</CardTitle>
-              <CardDescription className="text-xs">Choose your preferred theme and density.</CardDescription>
+              <CardDescription className="text-xs">
+                Choose your preferred theme and density.
+              </CardDescription>
             </div>
           </div>
         </CardHeader>
@@ -161,7 +163,9 @@ export function SettingsView() {
             </div>
             <div>
               <CardTitle className="text-base">Notifications</CardTitle>
-              <CardDescription className="text-xs">Control what notifications you receive.</CardDescription>
+              <CardDescription className="text-xs">
+                Control what notifications you receive.
+              </CardDescription>
             </div>
           </div>
         </CardHeader>
@@ -217,9 +221,7 @@ export function SettingsView() {
                     checked={item.value}
                     onCheckedChange={(v) => {
                       item.setter(v);
-                      toast.success(
-                        `${item.label} notifications ${v ? "enabled" : "disabled"}`,
-                      );
+                      toast.success(`${item.label} notifications ${v ? "enabled" : "disabled"}`);
                     }}
                   />
                 </div>

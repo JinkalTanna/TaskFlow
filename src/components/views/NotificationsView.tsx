@@ -1,12 +1,4 @@
-import {
-  Bell,
-  CheckCheck,
-  UserCheck,
-  Calendar,
-  MessageSquare,
-  Flag,
-  AtSign,
-} from "lucide-react";
+import { Bell, CheckCheck, UserCheck, Calendar, MessageSquare, Flag, AtSign } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader, UserAvatar, EmptyState } from "@/components/common/bits";
 import { useApp } from "@/lib/store";
@@ -59,7 +51,12 @@ function NotificationItem({ notif }: { notif: AppNotification }) {
           </div>
         )}
         {actor && (
-          <div className={cn("absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full text-[9px]", colorClass)}>
+          <div
+            className={cn(
+              "absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full text-[9px]",
+              colorClass,
+            )}
+          >
             <Icon className="size-2.5" />
           </div>
         )}
@@ -71,7 +68,9 @@ function NotificationItem({ notif }: { notif: AppNotification }) {
 
       {/* Content */}
       <div className="min-w-0 flex-1">
-        <p className={cn("text-sm", notif.read ? "text-foreground" : "font-medium text-foreground")}>
+        <p
+          className={cn("text-sm", notif.read ? "text-foreground" : "font-medium text-foreground")}
+        >
           {notif.title}
         </p>
         {notif.body && (
@@ -83,10 +82,7 @@ function NotificationItem({ notif }: { notif: AppNotification }) {
       {/* Mark read indicator */}
       {!notif.read && (
         <div className="flex shrink-0 items-start">
-          <span
-            className="mt-1 size-2 rounded-full bg-brand"
-            aria-label="Unread"
-          />
+          <span className="mt-1 size-2 rounded-full bg-brand" aria-label="Unread" />
         </div>
       )}
     </div>
