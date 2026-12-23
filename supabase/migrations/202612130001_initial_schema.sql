@@ -149,6 +149,14 @@ begin
     coalesce(new.raw_user_meta_data ->> 'name', split_part(new.email, '@', 1)),
     upper(left(coalesce(new.raw_user_meta_data ->> 'name', split_part(new.email, '@', 1)), 2))
   );
+  insert into public.workspaces (name, slug, created_by)
+  values (
+    coalesce(new.raw_user_meta_data ->> 'name', split_part(new.email, '@', 1)) || '''s workspace',
+    'workspace-' || replace(new.id::text, '-', ''),
+    new.id
+  );
+  insert into public.workspace_members (workspace_id, user_id, role)
+  select id, new.id, 'Owner' from public.workspaces where created_by = new.id;
   return new;
 end;
 $$;
