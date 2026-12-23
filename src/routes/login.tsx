@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { loginWithApi } from "@/lib/api";
+import { loginWithApi, resendConfirmationEmail } from "@/lib/api";
 
 export const Route = createFileRoute("/login")({
   component: LoginPage,
@@ -33,6 +33,7 @@ function LoginPage() {
   const [remember, setRemember] = useState(false);
   const [state, setState] = useState<LoginState>("idle");
   const [errorMsg, setErrorMsg] = useState("");
+  const [resendState, setResendState] = useState<"idle" | "sending" | "sent">("idle");
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
 
   const validate = () => {
@@ -59,6 +60,20 @@ function LoginPage() {
       setErrorMsg(apiError instanceof Error ? apiError.message : "Unable to sign in.");
     }
   };
+
+  const handleResendConfirmation = async () => {
+    if (!email.trim()) return;
+    setResendState("sending");
+    try {
+      await resendConfirmationEmail(email.trim());
+      setResendState("sent");
+    } catch (resendError) {
+      setErrorMsg(resendError instanceof Error ? resendError.message : "Unable to resend email.");
+      setResendState("idle");
+    }
+  };
+
+  const emailNotConfirmed = /email not confirmed/i.test(errorMsg);
 
   return (
     <div className="flex min-h-screen w-full">
@@ -175,8 +190,25 @@ function LoginPage() {
             <div className="flex items-start gap-3 rounded-xl border border-danger/30 bg-danger-soft/60 px-4 py-4">
               <AlertCircle className="mt-0.5 size-5 text-danger shrink-0" />
               <div>
-                <p className="text-sm font-medium text-danger">Invalid credentials</p>
+                <p className="text-sm font-medium text-danger">
+                  {emailNotConfirmed ? "Confirm your email" : "Invalid credentials"}
+                </p>
                 <p className="text-xs text-muted-foreground">{errorMsg}</p>
+                {emailNotConfirmed && (
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="mt-1 h-auto p-0 text-xs text-brand"
+                    disabled={resendState === "sending" || resendState === "sent"}
+                    onClick={handleResendConfirmation}
+                  >
+                    {resendState === "sending"
+                      ? "Sending confirmation…"
+                      : resendState === "sent"
+                        ? "Confirmation email sent"
+                        : "Resend confirmation email"}
+                  </Button>
+                )}
               </div>
             </div>
           )}

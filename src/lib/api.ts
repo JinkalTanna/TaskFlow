@@ -57,6 +57,15 @@ export async function loginWithApi(input: { email: string; password: string }) {
   };
 }
 
+export async function resendConfirmationEmail(email: string) {
+  const { error } = await requireSupabase().auth.resend({
+    type: "signup",
+    email,
+    options: { emailRedirectTo: `${window.location.origin}/login` },
+  });
+  if (error) throw new Error(readableError(error.message));
+}
+
 async function workspaceContext() {
   const client = requireSupabase();
   const { data: auth, error: authError } = await client.auth.getUser();
