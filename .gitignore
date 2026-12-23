@@ -34,8 +34,5 @@ backend/data/
 *.sln
 *.sw?
 
-# Lovable metadata directory
-.lovable/
-
 .vercel/
 .env*
