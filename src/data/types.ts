@@ -134,3 +134,36 @@ export interface TaskTemplate {
   description: string;
   tasks: { title: string; priority: TaskPriority; estimateHours: number }[];
 }
+
+export interface Commitment {
+  id: string;
+  projectId: string | null;
+  title: string;
+  ownerId: string | null;
+  dueDate: string | null;
+  status: "open" | "at_risk" | "met" | "missed";
+  confidence: number;
+  evidence: string;
+  createdAt?: string;
+}
+
+export interface Assumption {
+  id: string;
+  projectId: string | null;
+  statement: string;
+  ownerId: string | null;
+  reviewDate: string | null;
+  status: "active" | "validated" | "invalidated";
+  impact: "low" | "medium" | "high";
+  createdAt?: string;
+}
+
+export interface Decision {
+  id: string;
+  projectId: string | null;
+  title: string;
+  rationale: string;
+  ownerId: string | null;
+  reviewDate: string | null;
+  decidedAt?: string;
+}

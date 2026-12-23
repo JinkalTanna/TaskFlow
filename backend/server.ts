@@ -41,8 +41,37 @@ db.exec(`
     due_date text, created_by text not null references users(id),
     created_at text not null default current_timestamp, updated_at text not null default current_timestamp
   );
+  create table if not exists commitments (
+    id text primary key, workspace_id text not null references workspaces(id) on delete cascade,
+    project_id text references projects(id) on delete cascade, title text not null,
+    owner_id text references users(id), due_date text, status text not null default 'open',
+    confidence integer not null default 50 check(confidence between 0 and 100),
+    evidence text not null default '', created_at text not null default current_timestamp,
+    updated_at text not null default current_timestamp
+  );
+  create table if not exists assumptions (
+    id text primary key, workspace_id text not null references workspaces(id) on delete cascade,
+    project_id text references projects(id) on delete cascade, statement text not null,
+    owner_id text references users(id), review_date text, status text not null default 'active',
+    impact text not null default 'medium', created_at text not null default current_timestamp
+  );
+  create table if not exists decisions (
+    id text primary key, workspace_id text not null references workspaces(id) on delete cascade,
+    project_id text references projects(id) on delete cascade, title text not null,
+    rationale text not null default '', owner_id text references users(id), decided_at text not null default current_timestamp,
+    review_date text, created_at text not null default current_timestamp
+  );
   create index if not exists tasks_project_idx on tasks(project_id, status);
+  create index if not exists commitments_workspace_idx on commitments(workspace_id, status);
 `);
+
+// Lightweight migration for databases created by earlier TaskFlow versions.
+// SQLite has no portable ADD COLUMN IF NOT EXISTS, so a duplicate-column error is safe to ignore.
+try {
+  db.exec("alter table workspaces add column plan text not null default 'Starter'");
+} catch (error) {
+  if (!(error instanceof Error) || !error.message.includes("duplicate column name")) throw error;
+}
 
 const app = Fastify({ logger: true });
 await app.register(cors, { origin: process.env.CORS_ORIGIN ?? "http://localhost:8080" });
@@ -74,6 +103,33 @@ type TaskInput = {
   priority?: string;
   assigneeId?: string | null;
   dueDate?: string | null;
+};
+type CommitmentInput = {
+  id?: string;
+  projectId?: string | null;
+  title?: string;
+  ownerId?: string | null;
+  dueDate?: string | null;
+  status?: string;
+  confidence?: number;
+  evidence?: string;
+};
+type AssumptionInput = {
+  id?: string;
+  projectId?: string | null;
+  statement?: string;
+  ownerId?: string | null;
+  reviewDate?: string | null;
+  status?: string;
+  impact?: string;
+};
+type DecisionInput = {
+  id?: string;
+  projectId?: string | null;
+  title?: string;
+  rationale?: string;
+  ownerId?: string | null;
+  reviewDate?: string | null;
 };
 
 const id = () => randomBytes(16).toString("hex");
@@ -163,8 +219,102 @@ app.get("/api/bootstrap", { preHandler: requireAuth }, async (request, reply) =>
     tasks: db
       .prepare("select * from tasks where workspace_id = ? order by created_at desc")
       .all(workspace.workspace_id),
+    commitments: db
+      .prepare(
+        "select * from commitments where workspace_id = ? order by due_date asc, created_at desc",
+      )
+      .all(workspace.workspace_id),
+    assumptions: db
+      .prepare(
+        "select * from assumptions where workspace_id = ? order by review_date asc, created_at desc",
+      )
+      .all(workspace.workspace_id),
+    decisions: db
+      .prepare("select * from decisions where workspace_id = ? order by decided_at desc")
+      .all(workspace.workspace_id),
   };
 });
+
+function workspaceInput(userId: string) {
+  const workspace = workspaceFor(userId);
+  if (!workspace) throw new Error("Workspace not found.");
+  return workspace.workspace_id;
+}
+
+app.post<{ Body: CommitmentInput }>(
+  "/api/commitments",
+  { preHandler: requireAuth },
+  async (request, reply) => {
+    const input = request.body;
+    if (!input.title?.trim())
+      return reply.code(400).send({ error: "A commitment title is required." });
+    const workspaceId = workspaceInput(request.user.id);
+    const record = {
+      id: input.id ?? id(),
+      workspaceId,
+      projectId: input.projectId ?? null,
+      title: input.title.trim(),
+      ownerId: input.ownerId ?? request.user.id,
+      dueDate: input.dueDate ?? null,
+      status: input.status ?? "open",
+      confidence: Math.max(0, Math.min(100, Number(input.confidence ?? 50))),
+      evidence: input.evidence ?? "",
+    };
+    db.prepare(
+      "insert into commitments (id,workspace_id,project_id,title,owner_id,due_date,status,confidence,evidence) values (@id,@workspaceId,@projectId,@title,@ownerId,@dueDate,@status,@confidence,@evidence)",
+    ).run(record);
+    return reply.code(201).send(record);
+  },
+);
+
+app.post<{ Body: AssumptionInput }>(
+  "/api/assumptions",
+  { preHandler: requireAuth },
+  async (request, reply) => {
+    const input = request.body;
+    if (!input.statement?.trim())
+      return reply.code(400).send({ error: "An assumption is required." });
+    const workspaceId = workspaceInput(request.user.id);
+    const record = {
+      id: input.id ?? id(),
+      workspaceId,
+      projectId: input.projectId ?? null,
+      statement: input.statement.trim(),
+      ownerId: input.ownerId ?? request.user.id,
+      reviewDate: input.reviewDate ?? null,
+      status: input.status ?? "active",
+      impact: input.impact ?? "medium",
+    };
+    db.prepare(
+      "insert into assumptions (id,workspace_id,project_id,statement,owner_id,review_date,status,impact) values (@id,@workspaceId,@projectId,@statement,@ownerId,@reviewDate,@status,@impact)",
+    ).run(record);
+    return reply.code(201).send(record);
+  },
+);
+
+app.post<{ Body: DecisionInput }>(
+  "/api/decisions",
+  { preHandler: requireAuth },
+  async (request, reply) => {
+    const input = request.body;
+    if (!input.title?.trim())
+      return reply.code(400).send({ error: "A decision title is required." });
+    const workspaceId = workspaceInput(request.user.id);
+    const record = {
+      id: input.id ?? id(),
+      workspaceId,
+      projectId: input.projectId ?? null,
+      title: input.title.trim(),
+      rationale: input.rationale ?? "",
+      ownerId: input.ownerId ?? request.user.id,
+      reviewDate: input.reviewDate ?? null,
+    };
+    db.prepare(
+      "insert into decisions (id,workspace_id,project_id,title,rationale,owner_id,review_date) values (@id,@workspaceId,@projectId,@title,@rationale,@ownerId,@reviewDate)",
+    ).run(record);
+    return reply.code(201).send(record);
+  },
+);
 
 app.post<{ Body: ProjectInput }>(
   "/api/projects",

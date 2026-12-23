@@ -10,7 +10,10 @@ import {
 } from "react";
 import type {
   Activity,
+  Assumption,
   AppNotification,
+  Commitment,
+  Decision,
   Project,
   SavedView,
   Task,
@@ -51,6 +54,12 @@ interface AppState {
   activities: Activity[];
   notifications: AppNotification[];
   savedViews: SavedView[];
+  commitments: Commitment[];
+  assumptions: Assumption[];
+  decisions: Decision[];
+  addCommitment: (input: Omit<Commitment, "id">) => void;
+  addAssumption: (input: Omit<Assumption, "id">) => void;
+  addDecision: (input: Omit<Decision, "id">) => void;
   templates: [];
   labels: string[];
   theme: Theme;
@@ -124,6 +133,67 @@ type ApiTask = {
 };
 type ApiUser = { id: string; email: string; name: string };
 type ApiWorkspace = { id: string; name: string; plan: string };
+type ApiCommitment = {
+  id: string;
+  project_id: string | null;
+  title: string;
+  owner_id: string | null;
+  due_date: string | null;
+  status: Commitment["status"];
+  confidence: number;
+  evidence: string;
+  created_at?: string;
+};
+type ApiAssumption = {
+  id: string;
+  project_id: string | null;
+  statement: string;
+  owner_id: string | null;
+  review_date: string | null;
+  status: Assumption["status"];
+  impact: Assumption["impact"];
+  created_at?: string;
+};
+type ApiDecision = {
+  id: string;
+  project_id: string | null;
+  title: string;
+  rationale: string;
+  owner_id: string | null;
+  review_date: string | null;
+  decided_at?: string;
+};
+
+const fromApiCommitment = (item: ApiCommitment): Commitment => ({
+  id: item.id,
+  projectId: item.project_id,
+  title: item.title,
+  ownerId: item.owner_id,
+  dueDate: item.due_date,
+  status: item.status,
+  confidence: item.confidence,
+  evidence: item.evidence,
+  createdAt: item.created_at,
+});
+const fromApiAssumption = (item: ApiAssumption): Assumption => ({
+  id: item.id,
+  projectId: item.project_id,
+  statement: item.statement,
+  ownerId: item.owner_id,
+  reviewDate: item.review_date,
+  status: item.status,
+  impact: item.impact,
+  createdAt: item.created_at,
+});
+const fromApiDecision = (item: ApiDecision): Decision => ({
+  id: item.id,
+  projectId: item.project_id,
+  title: item.title,
+  rationale: item.rationale,
+  ownerId: item.owner_id,
+  reviewDate: item.review_date,
+  decidedAt: item.decided_at,
+});
 
 const fromApiProject = (project: ApiProject): Project => ({
   id: project.id,
@@ -189,6 +259,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [savedViews, setSavedViews] = useState<SavedView[]>([]);
+  const [commitments, setCommitments] = useState<Commitment[]>([]);
+  const [assumptions, setAssumptions] = useState<Assumption[]>([]);
+  const [decisions, setDecisions] = useState<Decision[]>([]);
   const [teamUsers, setTeamUsers] = useState<User[]>([]);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspaceId, setWorkspaceId] = useState("");
@@ -236,6 +309,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       user: ApiUser;
       projects: ApiProject[];
       tasks: ApiTask[];
+      commitments: ApiCommitment[];
+      assumptions: ApiAssumption[];
+      decisions: ApiDecision[];
     }>("/api/bootstrap")
       .then((data) => {
         if (!active) return;
@@ -246,6 +322,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setTeamUsers([fromApiUser(data.user)]);
         setProjects(data.projects.map(fromApiProject));
         setTasks(data.tasks.map(fromApiTask));
+        setCommitments(data.commitments.map(fromApiCommitment));
+        setAssumptions(data.assumptions.map(fromApiAssumption));
+        setDecisions(data.decisions.map(fromApiDecision));
         setOffline(false);
       })
       .catch(() => active && setOffline(true));
@@ -259,6 +338,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
     window.setTimeout(() => setSync("saved"), 500);
     window.setTimeout(() => setSync("idle"), 2600);
   }, []);
+
+  const addCommitment = useCallback(
+    (input: Omit<Commitment, "id">) => {
+      const item: Commitment = { ...input, id: nextId("commit") };
+      setCommitments((prev) => [item, ...prev]);
+      void apiRequest("/api/commitments", { method: "POST", body: JSON.stringify(item) }).catch(
+        () => setOffline(true),
+      );
+      touch();
+    },
+    [touch],
+  );
+  const addAssumption = useCallback(
+    (input: Omit<Assumption, "id">) => {
+      const item: Assumption = { ...input, id: nextId("assumption") };
+      setAssumptions((prev) => [item, ...prev]);
+      void apiRequest("/api/assumptions", { method: "POST", body: JSON.stringify(item) }).catch(
+        () => setOffline(true),
+      );
+      touch();
+    },
+    [touch],
+  );
+  const addDecision = useCallback(
+    (input: Omit<Decision, "id">) => {
+      const item: Decision = { ...input, id: nextId("decision") };
+      setDecisions((prev) => [item, ...prev]);
+      void apiRequest("/api/decisions", { method: "POST", body: JSON.stringify(item) }).catch(() =>
+        setOffline(true),
+      );
+      touch();
+    },
+    [touch],
+  );
 
   const logActivity = useCallback(
     (action: string, target: string, projectId: string | null, taskId: string | null) => {
@@ -632,6 +745,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       activities,
       notifications,
       savedViews,
+      commitments,
+      assumptions,
+      decisions,
+      addCommitment,
+      addAssumption,
+      addDecision,
       templates: [],
       labels: [],
       theme,
@@ -680,6 +799,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     activities,
     notifications,
     savedViews,
+    commitments,
+    assumptions,
+    decisions,
     theme,
     sync,
     offline,
@@ -709,6 +831,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     addMember,
     removeMember,
     changeRole,
+    addCommitment,
+    addAssumption,
+    addDecision,
     setNewTaskOpen,
     setAiOpen,
   ]);
