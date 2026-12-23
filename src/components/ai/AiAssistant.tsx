@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Bot, Send, Sparkles, Wand2, X, Zap, Loader2 } from "lucide-react";
+import { Bot, Send, Sparkles, Wand2, Zap, Loader2 } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,18 +14,6 @@ interface Message {
   actionableTasks?:
     | { title: string; priority: "high" | "medium" | "low"; projectId?: string | undefined }[]
     | undefined;
-}
-
-function renderMarkdown(text: string) {
-  // Convert simple markdown bold and headings to styled spans for display
-  return text
-    .replace(
-      /### (.+)/g,
-      '<span class="block text-sm font-bold text-foreground mt-1 mb-1">$1</span>',
-    )
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/• /g, '<span class="block pl-2 text-muted-foreground">• ')
-    .replace(/\n/g, "</span>\n");
 }
 
 export function AiAssistant() {
@@ -101,9 +89,19 @@ export function AiAssistant() {
       .slice(0, 8)
       .map(
         (t) =>
-          `  - **${t.title}** (${projects.find((p) => p.id === t.projectId)?.name ?? "Unknown project"})`,
+          `• ${t.title} — ${projects.find((p) => p.id === t.projectId)?.name ?? "Unknown project"}`,
       )
       .join("\n");
+    const requestedProject = projects.find((project) => lower.includes(project.name.toLowerCase()));
+
+    if (requestedProject && (lower.includes("brief") || lower.includes("project"))) {
+      const projectTasks = tasks.filter((task) => task.projectId === requestedProject.id);
+      const projectDone = projectTasks.filter((task) => task.status === "completed");
+      const projectOpen = projectTasks.filter((task) => task.status !== "completed");
+      return {
+        responseText: `Project briefing: ${requestedProject.name}\n\n• Status: ${requestedProject.status.replace("_", " ")}\n• Health: ${requestedProject.health.replace("_", " ")}\n• Total tasks: ${projectTasks.length}\n• Completed: ${projectDone.length}\n• Open: ${projectOpen.length}\n• Open task list: ${projectOpen.map((task) => task.title).join(", ") || "None"}\n• Completed task list: ${projectDone.map((task) => task.title).join(", ") || "None"}\n\nThis briefing is based only on records saved in TaskFlow.`,
+      };
+    }
 
     if (
       lower.includes("what all") ||
@@ -112,7 +110,7 @@ export function AiAssistant() {
       lower.includes("done")
     ) {
       return {
-        responseText: `### Completed work — saved data only\n\n• **Completed tasks**: ${completedTasks} of ${tasks.length}\n${doneNames || "• No completed tasks have been recorded yet."}\n\nThis answer is calculated from task records whose status is **completed**. It does not infer work from chat messages or activity outside TaskFlow.`,
+        responseText: `Completed work\n\n• Completed tasks: ${completedTasks} of ${tasks.length}\n${doneNames || "• No completed tasks have been recorded yet."}\n\nThis answer uses tasks whose saved status is completed. It does not infer work from chat messages or activity outside TaskFlow.`,
       };
     }
     if (
@@ -122,16 +120,16 @@ export function AiAssistant() {
       lower.includes("reality")
     ) {
       return {
-        responseText: `### Workspace reality briefing\n\n• **Active projects**: ${activeProjects.length}${activeProjects.length ? ` (${activeProjects.map((p) => p.name).join(", ")})` : ""}\n• **Completed tasks**: ${completedTasks} of ${tasks.length} (${Math.round((completedTasks / Math.max(tasks.length, 1)) * 100)}%)\n• **In progress**: ${inProgressTasks}\n• **Urgent open tasks**: ${urgentTasks.length}\n• **Overdue tasks**: ${overdueTasks.length}\n• **Uncertain commitments**: ${atRiskCommitments.length}\n• **Silent blockers**: ${staleTasks.length} open tasks have not been updated in 7 days\n• **Active assumptions**: ${assumptions.filter((a) => a.status === "active").length}\n• **Recorded decisions**: ${decisions.length}\n\n${overdueTasks[0] ? `**Most immediate signal:** ${overdueTasks[0].title} is overdue.` : atRiskCommitments[0] ? `**Most immediate signal:** commitment “${atRiskCommitments[0].title}” has ${atRiskCommitments[0].confidence}% confidence.` : "**No overdue task or low-confidence commitment is currently recorded.**"}`,
+        responseText: `Workspace reality briefing\n\n• Active projects: ${activeProjects.length}${activeProjects.length ? ` (${activeProjects.map((p) => p.name).join(", ")})` : ""}\n• Completed tasks: ${completedTasks} of ${tasks.length} (${Math.round((completedTasks / Math.max(tasks.length, 1)) * 100)}%)\n• In progress: ${inProgressTasks}\n• Urgent open tasks: ${urgentTasks.length}\n• Overdue tasks: ${overdueTasks.length}\n• Uncertain commitments: ${atRiskCommitments.length}\n• Silent blockers: ${staleTasks.length} open tasks have not been updated in 7 days\n• Active assumptions: ${assumptions.filter((a) => a.status === "active").length}\n• Recorded decisions: ${decisions.length}\n\n${overdueTasks[0] ? `Most immediate signal: ${overdueTasks[0].title} is overdue.` : atRiskCommitments[0] ? `Most immediate signal: commitment “${atRiskCommitments[0].title}” has ${atRiskCommitments[0].confidence}% confidence.` : "No overdue task or low-confidence commitment is currently recorded."}`,
       };
     } else if (lower.includes("risk") || lower.includes("blocker") || lower.includes("overdue")) {
       return {
-        responseText: `### Evidence-based risk assessment\n\n• **Overdue tasks**: ${overdueTasks.length}\n${
+        responseText: `Risk assessment\n\n• Overdue tasks: ${overdueTasks.length}\n${
           overdueTasks
             .slice(0, 3)
-            .map((t) => `  - **${t.key}**: ${t.title} (Due: ${t.dueDate})`)
+            .map((t) => `  • ${t.key}: ${t.title} (Due: ${t.dueDate})`)
             .join("\n") || "  - No critical overdue items."
-        }\n• **Urgent open tasks**: ${urgentTasks.length}\n• **Low-confidence or overdue commitments**: ${atRiskCommitments.length}\n• **Tasks without an update for 7 days**: ${staleTasks.length}\n\nThe risks above come from dates, status, confidence, and last-updated values stored in TaskFlow.`,
+        }\n• Urgent open tasks: ${urgentTasks.length}\n• Low-confidence or overdue commitments: ${atRiskCommitments.length}\n• Tasks without an update for 7 days: ${staleTasks.length}\n\nThe risks above come from dates, status, confidence, and last-updated values stored in TaskFlow.`,
       };
     } else if (
       lower.includes("breakdown") ||
@@ -139,21 +137,21 @@ export function AiAssistant() {
       lower.includes("milestone")
     ) {
       return {
-        responseText: `### Task data summary\n\nThere are **${tasks.length} tasks** in this workspace: ${completedTasks} completed, ${inProgressTasks} in progress, and ${tasks.filter((t) => t.status === "todo" || t.status === "backlog").length} not started. Add a specific project goal if you want a human-reviewed breakdown; I will not invent implementation work.`,
+        responseText: `Task data summary\n\n• Total tasks: ${tasks.length}\n• Completed: ${completedTasks}\n• In progress: ${inProgressTasks}\n• Not started: ${tasks.filter((t) => t.status === "todo" || t.status === "backlog").length}\n\nAdd a specific project goal if you want a human-reviewed breakdown; I will not invent implementation work.`,
       };
     } else if (lower.includes("team") || lower.includes("workload")) {
       const teamBreakdown = users
         .map((u) => {
           const userTasks = tasks.filter((t) => t.assigneeId === u.id && t.status !== "completed");
-          return `• **${u.name}** (${u.role}): ${userTasks.length} active tasks`;
+          return `• ${u.name} (${u.role}): ${userTasks.length} active tasks`;
         })
         .join("\n");
       return {
-        responseText: `### Team workload distribution\n\n${teamBreakdown || "No team members or assigned tasks are recorded yet."}\n\nCounts reflect open tasks assigned in TaskFlow; no claim about balance is made without capacity estimates.`,
+        responseText: `Team workload distribution\n\n${teamBreakdown || "No team members or assigned tasks are recorded yet."}\n\nCounts reflect open tasks assigned in TaskFlow; no claim about balance is made without capacity estimates.`,
       };
     } else {
       return {
-        responseText: `I can report **${tasks.length} saved tasks**, **${projects.length} projects**, **${commitments.length} commitments**, **${assumptions.length} assumptions**, and **${decisions.length} decisions**. Ask “what is done?”, “what is at risk?”, or “give me a reality briefing.”`,
+        responseText: `Workspace summary\n\n• Saved tasks: ${tasks.length}\n• Projects: ${projects.length}\n• Commitments: ${commitments.length}\n• Assumptions: ${assumptions.length}\n• Decisions: ${decisions.length}\n\nAsk “what is done?”, “what is at risk?”, or “give me a reality briefing.”`,
       };
     }
   };
@@ -233,9 +231,6 @@ export function AiAssistant() {
               </p>
             </div>
           </div>
-          <Button variant="ghost" size="icon" className="size-8" onClick={() => setAiOpen(false)}>
-            <X className="size-4" />
-          </Button>
         </div>
 
         {/* Quick Suggestion Prompts */}

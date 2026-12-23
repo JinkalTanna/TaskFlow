@@ -61,6 +61,12 @@ db.exec(`
     rationale text not null default '', owner_id text references users(id), decided_at text not null default current_timestamp,
     review_date text, created_at text not null default current_timestamp
   );
+  create table if not exists email_events (
+    id text primary key, workspace_id text references workspaces(id) on delete set null,
+    recipient text not null, kind text not null, subject text not null,
+    status text not null check(status in ('sent','skipped','failed')),
+    provider_id text, error_message text, created_at text not null default current_timestamp
+  );
   create index if not exists tasks_project_idx on tasks(project_id, status);
   create index if not exists commitments_workspace_idx on commitments(workspace_id, status);
 `);
@@ -161,6 +167,94 @@ const workspaceFor = (userId: string) =>
     { workspace_id: string } | undefined;
 const requireAuth = async (request: { jwtVerify: () => Promise<void> }) => request.jwtVerify();
 
+type EmailMessage = {
+  workspaceId: string | null;
+  recipient: string;
+  kind: "welcome" | "task_assigned" | "task_updated";
+  subject: string;
+  html: string;
+};
+
+async function sendEmail(message: EmailMessage) {
+  const resendKey = process.env.RESEND_API_KEY;
+  const from = process.env.EMAIL_FROM;
+  const log = (status: "sent" | "skipped" | "failed", providerId?: string, errorMessage?: string) =>
+    db
+      .prepare(
+        "insert into email_events (id,workspace_id,recipient,kind,subject,status,provider_id,error_message) values (?,?,?,?,?,?,?,?)",
+      )
+      .run(
+        id(),
+        message.workspaceId,
+        message.recipient,
+        message.kind,
+        message.subject,
+        status,
+        providerId ?? null,
+        errorMessage ?? null,
+      );
+
+  if (!resendKey || !from) {
+    log("skipped", undefined, "RESEND_API_KEY or EMAIL_FROM is not configured");
+    return;
+  }
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from,
+        to: [message.recipient],
+        subject: message.subject,
+        html: message.html,
+      }),
+    });
+    const body = (await response.json().catch(() => ({}))) as { id?: string; message?: string };
+    if (!response.ok) {
+      log("failed", undefined, body.message ?? `Resend request failed with ${response.status}`);
+      return;
+    }
+    log("sent", body.id);
+  } catch (error) {
+    log(
+      "failed",
+      undefined,
+      error instanceof Error ? error.message : "Unknown email delivery error",
+    );
+  }
+}
+
+function emailForUser(userId: string | null) {
+  if (!userId) return undefined;
+  return db.prepare("select name, email from users where id = ?").get(userId) as
+    { name: string; email: string } | undefined;
+}
+
+async function notifyTaskAssignee(input: {
+  workspaceId: string;
+  taskTitle: string;
+  assigneeId: string | null;
+  actorId: string;
+  type: "task_assigned" | "task_updated";
+  status?: string;
+}) {
+  if (!input.assigneeId || input.assigneeId === input.actorId) return;
+  const recipient = emailForUser(input.assigneeId);
+  if (!recipient) return;
+  const appUrl = process.env.APP_URL ?? "http://localhost:8080";
+  const update =
+    input.type === "task_assigned"
+      ? "You have been assigned a task"
+      : "A task assigned to you was updated";
+  await sendEmail({
+    workspaceId: input.workspaceId,
+    recipient: recipient.email,
+    kind: input.type,
+    subject: `${update}: ${input.taskTitle}`,
+    html: `<p>Hello ${recipient.name},</p><p>${update}: <strong>${input.taskTitle}</strong>${input.status ? ` (status: ${input.status})` : ""}.</p><p><a href="${appUrl}/tasks">Open TaskFlow</a></p>`,
+  });
+}
+
 app.get("/health", async () => ({ status: "ok", database: "sqlite" }));
 
 app.post<{ Body: Credentials }>("/auth/register", async (request, reply) => {
@@ -193,6 +287,13 @@ app.post<{ Body: Credentials }>("/auth/register", async (request, reply) => {
     );
   });
   create();
+  await sendEmail({
+    workspaceId,
+    recipient: email.toLowerCase(),
+    kind: "welcome",
+    subject: "Welcome to TaskFlow",
+    html: `<p>Hello ${name.trim()},</p><p>Your TaskFlow workspace is ready. You can now create projects, tasks, commitments, and decisions.</p>`,
+  });
   const token = await reply.jwtSign({ id: userId });
   return reply.code(201).send({
     token,
@@ -427,6 +528,14 @@ app.post<{ Body: TaskInput }>("/api/tasks", { preHandler: requireAuth }, async (
   db.prepare(
     "insert into tasks (id,workspace_id,project_id,title,description,status,priority,assignee_id,due_date,created_by) values (@id,@workspaceId,@projectId,@title,@description,@status,@priority,@assigneeId,@dueDate,@createdBy)",
   ).run(task);
+  await notifyTaskAssignee({
+    workspaceId: task.workspaceId,
+    taskTitle: task.title,
+    assigneeId: task.assigneeId,
+    actorId: request.user.id,
+    type: "task_assigned",
+    status: task.status,
+  });
   return reply.code(201).send(task);
 });
 
@@ -454,6 +563,25 @@ app.patch<{ Params: { id: string }; Body: TaskInput }>(
     db.prepare(
       "update tasks set title=@title, description=@description, status=@status, priority=@priority, assignee_id=@assigneeId, due_date=@dueDate, updated_at=current_timestamp where id=@id and workspace_id=@workspaceId",
     ).run(updated);
+    if (updated.assigneeId !== existing.assignee_id) {
+      await notifyTaskAssignee({
+        workspaceId: workspace.workspace_id,
+        taskTitle: String(updated.title),
+        assigneeId: updated.assigneeId as string | null,
+        actorId: request.user.id,
+        type: "task_assigned",
+        status: String(updated.status),
+      });
+    } else if (updated.status !== existing.status) {
+      await notifyTaskAssignee({
+        workspaceId: workspace.workspace_id,
+        taskTitle: String(updated.title),
+        assigneeId: updated.assigneeId as string | null,
+        actorId: request.user.id,
+        type: "task_updated",
+        status: String(updated.status),
+      });
+    }
     return db.prepare("select * from tasks where id = ?").get(request.params.id);
   },
 );

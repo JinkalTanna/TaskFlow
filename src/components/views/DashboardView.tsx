@@ -50,7 +50,6 @@ export function DashboardView() {
     users,
     currentUser,
     activities,
-    setNewTaskOpen,
     setAiOpen,
     openTask,
     updateTask,
@@ -138,9 +137,6 @@ export function DashboardView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <Button onClick={() => setNewTaskOpen(true)} className="gap-1.5 shadow-sm font-medium">
-              <Plus className="size-4" /> New Task
-            </Button>
             <Button
               variant="outline"
               onClick={() => setAiOpen(true)}
