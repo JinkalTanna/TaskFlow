@@ -43,6 +43,10 @@ export async function registerWithApi(input: { name: string; email: string; pass
   });
   if (error) throw new Error(readableError(error.message));
   if (!data.user) throw new Error("Account creation did not return a user. Please try again.");
+  // Supabase returns an empty identities array instead of an error for repeated signups.
+  if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    throw new Error("An account with this email already exists. Sign in instead.");
+  }
   if (data.session) window.localStorage.setItem(sessionKey, "active");
   return {
     user: { id: data.user.id, email: data.user.email ?? input.email, name: input.name },
