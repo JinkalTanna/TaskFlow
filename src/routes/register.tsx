@@ -114,22 +114,22 @@ function RegisterPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
-      <div className="w-full max-w-md space-y-6">
+    <div className="flex min-h-screen lg:h-screen lg:overflow-hidden items-center justify-center bg-background px-4 py-4">
+      <div className="w-full max-w-md space-y-3">
         {/* Logo */}
         <div className="flex justify-center">
           <div className="flex items-center gap-2">
-            <div className="grid size-9 place-items-center rounded-xl bg-brand text-brand-foreground font-bold text-lg shadow">
+            <div className="grid size-8 place-items-center rounded-xl bg-brand text-brand-foreground font-bold text-base shadow">
               T
             </div>
-            <span className="text-lg font-semibold tracking-tight">TaskFlow</span>
+            <span className="text-base font-semibold tracking-tight">TaskFlow</span>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-8 shadow-sm space-y-6">
-          <div className="space-y-1">
-            <h1 className="text-xl font-bold tracking-tight">Create your account</h1>
-            <p className="text-sm text-muted-foreground">Start your free workspace today.</p>
+        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="space-y-0.5">
+            <h1 className="text-lg font-bold tracking-tight">Create your account</h1>
+            <p className="text-xs text-muted-foreground">Start your free workspace today.</p>
           </div>
 
           {state === "success" && (
@@ -147,75 +147,86 @@ function RegisterPage() {
           )}
 
           {state === "error" && (
-            <div className="flex items-center gap-3 rounded-xl border border-danger/30 bg-danger-soft/60 px-4 py-3">
-              <AlertCircle className="size-5 shrink-0 text-danger" />
-              <p className="text-sm text-danger">{submitError}</p>
+            <div className="flex items-center gap-3 rounded-xl border border-danger/30 bg-danger-soft/60 px-3 py-2.5">
+              <AlertCircle className="size-4 shrink-0 text-danger" />
+              <p className="text-xs text-danger">{submitError}</p>
             </div>
           )}
 
           {state !== "success" && (
-            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-              <div className="space-y-2">
-                <Label htmlFor="reg-name">Full name</Label>
+            <form onSubmit={handleSubmit} className="space-y-3" noValidate>
+              <div className="space-y-1">
+                <Label htmlFor="reg-name" className="text-xs">
+                  Full name
+                </Label>
                 <Input
                   id="reg-name"
                   placeholder="Jinkal Tanna"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className={cn(errors.name && "border-danger")}
+                  className={cn("h-9", errors.name && "border-danger")}
                 />
-                {errors.name && <p className="text-xs text-danger">{errors.name}</p>}
+                {errors.name && <p className="text-[11px] text-danger">{errors.name}</p>}
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="reg-email">Email address</Label>
+              <div className="space-y-1">
+                <Label htmlFor="reg-email" className="text-xs">
+                  Email address
+                </Label>
                 <Input
                   id="reg-email"
                   type="email"
                   placeholder="you@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className={cn(errors.email && "border-danger")}
+                  className={cn("h-9", errors.email && "border-danger")}
                 />
-                {errors.email && <p className="text-xs text-danger">{errors.email}</p>}
+                {errors.email && <p className="text-[11px] text-danger">{errors.email}</p>}
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="reg-password">Password</Label>
-                <div className="relative">
-                  <Input
-                    id="reg-password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Create a strong password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className={cn("pr-10", errors.password && "border-danger")}
-                  />
-                  <button
-                    type="button"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                  >
-                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                  </button>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="reg-password" className="text-xs">
+                    Password
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="reg-password"
+                      type={showPassword ? "text" : "password"}
+                      placeholder="8+ characters"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className={cn("h-9 pr-9", errors.password && "border-danger")}
+                    />
+                    <button
+                      type="button"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                    </button>
+                  </div>
+                  {errors.password && <p className="text-[11px] text-danger">{errors.password}</p>}
                 </div>
-                <PasswordStrength password={password} />
-                {errors.password && <p className="text-xs text-danger">{errors.password}</p>}
+
+                <div className="space-y-1">
+                  <Label htmlFor="reg-confirm" className="text-xs">
+                    Confirm password
+                  </Label>
+                  <Input
+                    id="reg-confirm"
+                    type="password"
+                    placeholder="Repeat password"
+                    value={confirm}
+                    onChange={(e) => setConfirm(e.target.value)}
+                    className={cn("h-9", errors.confirm && "border-danger")}
+                  />
+                  {errors.confirm && <p className="text-[11px] text-danger">{errors.confirm}</p>}
+                </div>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="reg-confirm">Confirm password</Label>
-                <Input
-                  id="reg-confirm"
-                  type="password"
-                  placeholder="Repeat your password"
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
-                  className={cn(errors.confirm && "border-danger")}
-                />
-                {errors.confirm && <p className="text-xs text-danger">{errors.confirm}</p>}
-              </div>
+              <PasswordStrength password={password} />
 
               <div className="space-y-1">
                 <div className="flex items-start gap-2">
@@ -224,11 +235,11 @@ function RegisterPage() {
                     type="checkbox"
                     checked={agreed}
                     onChange={(e) => setAgreed(e.target.checked)}
-                    className="mt-0.5 size-4 accent-brand rounded"
+                    className="mt-0.5 size-3.5 accent-brand rounded"
                   />
                   <Label
                     htmlFor="reg-terms"
-                    className="text-sm font-normal cursor-pointer leading-relaxed"
+                    className="text-xs font-normal cursor-pointer leading-snug"
                   >
                     I agree to the{" "}
                     <a href="#" className="text-brand hover:underline">
@@ -240,13 +251,12 @@ function RegisterPage() {
                     </a>
                   </Label>
                 </div>
-                {errors.agreed && <p className="text-xs text-danger">{errors.agreed}</p>}
+                {errors.agreed && <p className="text-[11px] text-danger">{errors.agreed}</p>}
               </div>
 
               <Button
                 type="submit"
-                className="w-full font-semibold"
-                size="lg"
+                className="w-full font-semibold h-9"
                 disabled={state === "loading"}
               >
                 {state === "loading" ? (
@@ -259,9 +269,9 @@ function RegisterPage() {
                 )}
               </Button>
 
-              <div className="relative flex items-center py-1">
+              <div className="relative flex items-center py-0.5">
                 <div className="flex-1 border-t border-border" />
-                <span className="px-3 text-xs uppercase text-muted-foreground">or</span>
+                <span className="px-3 text-[11px] uppercase text-muted-foreground">or</span>
                 <div className="flex-1 border-t border-border" />
               </div>
 
@@ -275,7 +285,7 @@ function RegisterPage() {
             </form>
           )}
 
-          <p className="text-center text-sm text-muted-foreground">
+          <p className="text-center text-xs text-muted-foreground">
             Already have an account?{" "}
             <Link to="/login" className="font-medium text-brand hover:underline">
               Sign in
