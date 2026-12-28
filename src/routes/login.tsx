@@ -17,7 +17,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { loginWithApi, resendConfirmationEmail } from "@/lib/api";
+import { loginWithApi, resendConfirmationEmail, sendLoginOtp } from "@/lib/api";
+import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 
 export const Route = createFileRoute("/login")({
   component: LoginPage,
@@ -31,6 +32,7 @@ function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
+  const [authMode, setAuthMode] = useState<"password" | "otp">("password");
   const [state, setState] = useState<LoginState>("idle");
   const [errorMsg, setErrorMsg] = useState("");
   const [resendState, setResendState] = useState<"idle" | "sending" | "sent">("idle");
@@ -40,8 +42,10 @@ function LoginPage() {
     const e: typeof errors = {};
     if (!email.trim()) e.email = "Email is required";
     else if (!/\S+@\S+\.\S+/.test(email)) e.email = "Enter a valid email";
-    if (!password) e.password = "Password is required";
-    else if (password.length < 8) e.password = "Password must be at least 8 characters";
+    if (authMode === "password") {
+      if (!password) e.password = "Password is required";
+      else if (password.length < 8) e.password = "Password must be at least 8 characters";
+    }
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -51,7 +55,16 @@ function LoginPage() {
     if (!validate()) return;
 
     setState("loading");
+    setErrorMsg("");
     try {
+      if (authMode === "otp") {
+        await sendLoginOtp(email.trim());
+        void navigate({
+          to: "/verify-otp",
+          search: { email: email.trim(), type: "email" },
+        });
+        return;
+      }
       await loginWithApi({ email: email.trim(), password });
       setState("success");
       navigate({ to: "/dashboard" });
@@ -240,61 +253,65 @@ function LoginPage() {
                 )}
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="login-password">Password</Label>
-                  <Link to="/forgot-password" className="text-xs text-brand hover:underline">
-                    Forgot password?
-                  </Link>
-                </div>
-                <div className="relative">
-                  <Input
-                    id="login-password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="current-password"
-                    placeholder="Enter your password"
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      if (errors.password) setErrors(({ password, ...rest }) => rest);
-                      if (state === "error") setState("idle");
-                    }}
-                    className={cn(
-                      "pr-10",
-                      errors.password && "border-danger focus-visible:ring-danger",
+              {authMode === "password" && (
+                <>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="login-password">Password</Label>
+                      <Link to="/forgot-password" className="text-xs text-brand hover:underline">
+                        Forgot password?
+                      </Link>
+                    </div>
+                    <div className="relative">
+                      <Input
+                        id="login-password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete="current-password"
+                        placeholder="Enter your password"
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          if (errors.password) setErrors(({ password, ...rest }) => rest);
+                          if (state === "error") setState("idle");
+                        }}
+                        className={cn(
+                          "pr-10",
+                          errors.password && "border-danger focus-visible:ring-danger",
+                        )}
+                        aria-invalid={!!errors.password}
+                        aria-describedby={errors.password ? "login-password-error" : undefined}
+                      />
+                      <button
+                        type="button"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                        onClick={() => setShowPassword(!showPassword)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                      >
+                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                      </button>
+                    </div>
+                    {errors.password && (
+                      <p id="login-password-error" className="text-xs text-danger">
+                        {errors.password}
+                      </p>
                     )}
-                    aria-invalid={!!errors.password}
-                    aria-describedby={errors.password ? "login-password-error" : undefined}
-                  />
-                  <button
-                    type="button"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                    onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                  >
-                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                  </button>
-                </div>
-                {errors.password && (
-                  <p id="login-password-error" className="text-xs text-danger">
-                    {errors.password}
-                  </p>
-                )}
-              </div>
+                  </div>
 
-              {/* Remember me */}
-              <div className="flex items-center gap-2">
-                <input
-                  id="login-remember"
-                  type="checkbox"
-                  checked={remember}
-                  onChange={(e) => setRemember(e.target.checked)}
-                  className="size-4 accent-brand rounded"
-                />
-                <Label htmlFor="login-remember" className="text-sm font-normal cursor-pointer">
-                  Remember me for 30 days
-                </Label>
-              </div>
+                  {/* Remember me */}
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="login-remember"
+                      type="checkbox"
+                      checked={remember}
+                      onChange={(e) => setRemember(e.target.checked)}
+                      className="size-4 accent-brand rounded"
+                    />
+                    <Label htmlFor="login-remember" className="text-sm font-normal cursor-pointer">
+                      Remember me for 30 days
+                    </Label>
+                  </div>
+                </>
+              )}
 
               <Button
                 type="submit"
@@ -305,15 +322,43 @@ function LoginPage() {
                 {state === "loading" ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    Signing in…
+                    {authMode === "otp" ? "Sending code…" : "Signing in…"}
                   </>
                 ) : (
                   <>
                     <Zap className="size-4" />
-                    Sign in
+                    {authMode === "otp" ? "Send 6-digit OTP" : "Sign in"}
                   </>
                 )}
               </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full font-medium"
+                disabled={state === "loading"}
+                onClick={() => {
+                  setAuthMode(authMode === "password" ? "otp" : "password");
+                  setErrors({});
+                  if (state === "error") setState("idle");
+                }}
+              >
+                {authMode === "password" ? "Login with OTP" : "Login with password instead"}
+              </Button>
+
+              <div className="relative flex items-center py-1">
+                <div className="flex-1 border-t border-border" />
+                <span className="px-3 text-xs uppercase text-muted-foreground">or</span>
+                <div className="flex-1 border-t border-border" />
+              </div>
+
+              <GoogleAuthButton
+                onError={(msg) => {
+                  setErrorMsg(msg);
+                  setState("error");
+                }}
+                disabled={state === "loading"}
+              />
             </form>
           )}
 

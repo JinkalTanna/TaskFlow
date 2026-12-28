@@ -15,7 +15,15 @@ const readableError = (message: string) =>
     ? "Email or password is incorrect."
     : /already registered/i.test(message)
       ? "An account with this email already exists. Sign in instead."
-      : message;
+      : /token has expired|otp.*expired/i.test(message)
+        ? "That code has expired. Request a new 6-digit code and try again."
+        : /token is invalid|invalid.*otp|invalid token/i.test(message)
+          ? "Invalid 6-digit code. Please double-check your inbox and try again."
+          : /rate limit|too many requests|for security purposes/i.test(message)
+            ? "Too many requests. Please wait a minute before trying again."
+            : /signups not allowed/i.test(message)
+              ? "No account found for this email. Create an account first."
+              : message;
 
 export const isLocalApiEnabled = true;
 export const hasApiSession = () =>
@@ -64,6 +72,95 @@ export async function resendConfirmationEmail(email: string) {
     options: { emailRedirectTo: `${window.location.origin}/login` },
   });
   if (error) throw new Error(readableError(error.message));
+}
+
+export async function requestPasswordReset(email: string) {
+  const { error } = await requireSupabase().auth.resetPasswordForEmail(email, {
+    redirectTo: `${window.location.origin}/reset-password`,
+  });
+  if (error) throw new Error(readableError(error.message));
+}
+
+export async function updatePassword(password: string) {
+  const { error } = await requireSupabase().auth.updateUser({ password });
+  if (error) throw new Error(readableError(error.message));
+}
+
+export async function verifySignupOtp(email: string, token: string) {
+  const { data, error } = await requireSupabase().auth.verifyOtp({
+    email: email.trim(),
+    token: token.trim(),
+    type: "signup",
+  });
+  if (error) throw new Error(readableError(error.message));
+  if (data.session) window.localStorage.setItem(sessionKey, "active");
+  return data;
+}
+
+export async function sendLoginOtp(email: string) {
+  const { error } = await requireSupabase().auth.signInWithOtp({
+    email: email.trim(),
+    options: {
+      shouldCreateUser: false,
+      emailRedirectTo: `${window.location.origin}/login`,
+    },
+  });
+  if (error) throw new Error(readableError(error.message));
+}
+
+export async function verifyLoginOtp(email: string, token: string) {
+  const { data, error } = await requireSupabase().auth.verifyOtp({
+    email: email.trim(),
+    token: token.trim(),
+    type: "email",
+  });
+  if (error) throw new Error(readableError(error.message));
+  if (data.session) window.localStorage.setItem(sessionKey, "active");
+  return data;
+}
+
+export async function sendRecoveryOtp(email: string) {
+  const { error } = await requireSupabase().auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: `${window.location.origin}/reset-password`,
+  });
+  if (error) throw new Error(readableError(error.message));
+}
+
+export async function verifyRecoveryOtp(email: string, token: string) {
+  const { data, error } = await requireSupabase().auth.verifyOtp({
+    email: email.trim(),
+    token: token.trim(),
+    type: "recovery",
+  });
+  if (error) throw new Error(readableError(error.message));
+  if (data.session) window.localStorage.setItem(sessionKey, "active");
+  return data;
+}
+
+export async function signInWithGoogle() {
+  const { error } = await requireSupabase().auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: `${window.location.origin}/auth/callback`,
+      queryParams: {
+        prompt: "select_account",
+      },
+    },
+  });
+  if (error) throw new Error(readableError(error.message));
+}
+
+export function markApiSessionActive() {
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(sessionKey, "active");
+  }
+}
+
+export async function getAccessToken(): Promise<string | null> {
+  const { supabase } = await import("@/lib/supabase");
+  if (!supabase) return null;
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ?? null;
 }
 
 export async function signOutWithApi() {

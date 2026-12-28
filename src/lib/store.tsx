@@ -14,6 +14,7 @@ import type {
   AppNotification,
   Commitment,
   Decision,
+  NotificationPreferences,
   Project,
   SavedView,
   Task,
@@ -23,7 +24,8 @@ import type {
   User,
   Workspace,
 } from "@/data/types";
-import { apiRequest, hasApiSession } from "@/lib/api";
+import { apiRequest, getAccessToken, hasApiSession } from "@/lib/api";
+import { sendTaskNotificationEmailFn, sendWelcomeEmailFn } from "@/lib/email-actions";
 import { supabase } from "@/lib/supabase";
 
 export type Theme = "light" | "dark" | "system";
@@ -54,6 +56,8 @@ interface AppState {
   files: TaskFile[];
   activities: Activity[];
   notifications: AppNotification[];
+  notificationPreferences: NotificationPreferences;
+  updateNotificationPreferences: (patch: Partial<NotificationPreferences>) => void;
   savedViews: SavedView[];
   commitments: Commitment[];
   assumptions: Assumption[];
@@ -213,6 +217,38 @@ const fromApiProject = (project: ApiProject): Project => ({
   milestones: [],
 });
 
+const defaultNotificationPreferences: NotificationPreferences = {
+  taskAssignmentEmails: true,
+  projectInvitationEmails: true,
+  deadlineReminderEmails: true,
+  taskUpdateEmails: false,
+  inAppNotifications: true,
+};
+
+type ApiNotification = {
+  id: string;
+  type: AppNotification["type"];
+  actor_id: string | null;
+  title: string;
+  message: string;
+  created_at: string;
+  is_read: boolean;
+  task_id: string | null;
+  project_id: string | null;
+};
+
+const fromApiNotification = (n: ApiNotification): AppNotification => ({
+  id: n.id,
+  type: n.type,
+  actorId: n.actor_id,
+  title: n.title,
+  body: n.message,
+  createdAt: n.created_at,
+  read: n.is_read,
+  ...(n.task_id ? { taskId: n.task_id } : {}),
+  ...(n.project_id ? { projectId: n.project_id } : {}),
+});
+
 const fromApiTask = (task: ApiTask): Task => ({
   id: task.id,
   key: task.id.slice(0, 8).toUpperCase(),
@@ -262,6 +298,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [files] = useState<TaskFile[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>(
+    defaultNotificationPreferences,
+  );
   const [savedViews, setSavedViews] = useState<SavedView[]>([]);
   const [commitments, setCommitments] = useState<Commitment[]>([]);
   const [assumptions, setAssumptions] = useState<Assumption[]>([]);
@@ -278,11 +317,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [aiOpen, setAiOpenState] = useState(false);
 
-  // Keep a ref to projects so callbacks don't go stale
+  // Keep refs to projects and tasks so callbacks don't go stale
   const projectsRef = useRef(projects);
   useEffect(() => {
     projectsRef.current = projects;
   }, [projects]);
+
+  const tasksRef = useRef(tasks);
+  useEffect(() => {
+    tasksRef.current = tasks;
+  }, [tasks]);
 
   useEffect(() => {
     const stored = window.localStorage.getItem("tfp-theme") as Theme | null;
@@ -306,18 +350,98 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    let realtimeChannel: ReturnType<NonNullable<typeof supabase>["channel"]> | null = null;
+
+    const cleanupRealtime = () => {
+      if (realtimeChannel && supabase) {
+        void supabase.removeChannel(realtimeChannel);
+        realtimeChannel = null;
+      }
+    };
+
     const clearWorkspace = () => {
       if (!active) return;
+      cleanupRealtime();
       setWorkspaceId("");
       setWorkspaces([]);
       setTeamUsers([]);
       setProjects([]);
       setTasks([]);
+      setNotifications([]);
+      setNotificationPreferences(defaultNotificationPreferences);
       setCommitments([]);
       setAssumptions([]);
       setDecisions([]);
       setOffline(false);
     };
+
+    const loadNotificationsAndPrefs = async (userId: string) => {
+      if (!supabase) return;
+      const [notifRes, prefRes] = await Promise.all([
+        supabase
+          .from("notifications")
+          .select("id, type, actor_id, title, message, created_at, is_read, task_id, project_id")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(50),
+        supabase
+          .from("notification_preferences")
+          .select(
+            "task_assignment_emails, project_invitation_emails, deadline_reminder_emails, task_update_emails, in_app_notifications",
+          )
+          .eq("user_id", userId)
+          .maybeSingle(),
+      ]);
+      if (!active) return;
+      if (!notifRes.error && notifRes.data) {
+        setNotifications((notifRes.data as ApiNotification[]).map(fromApiNotification));
+      }
+      if (!prefRes.error && prefRes.data) {
+        setNotificationPreferences({
+          taskAssignmentEmails: Boolean(prefRes.data.task_assignment_emails),
+          projectInvitationEmails: Boolean(prefRes.data.project_invitation_emails),
+          deadlineReminderEmails: Boolean(prefRes.data.deadline_reminder_emails),
+          taskUpdateEmails: Boolean(prefRes.data.task_update_emails),
+          inAppNotifications: Boolean(prefRes.data.in_app_notifications),
+        });
+      }
+
+      cleanupRealtime();
+      realtimeChannel = supabase
+        .channel(`notifications:${userId}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "notifications",
+            filter: `user_id=eq.${userId}`,
+          },
+          (payload) => {
+            if (!active) return;
+            const incoming = fromApiNotification(payload.new as ApiNotification);
+            setNotifications((prev) =>
+              prev.some((n) => n.id === incoming.id) ? prev : [incoming, ...prev],
+            );
+          },
+        )
+        .on(
+          "postgres_changes",
+          {
+            event: "UPDATE",
+            schema: "public",
+            table: "notifications",
+            filter: `user_id=eq.${userId}`,
+          },
+          (payload) => {
+            if (!active) return;
+            const updated = fromApiNotification(payload.new as ApiNotification);
+            setNotifications((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+          },
+        )
+        .subscribe();
+    };
+
     const loadWorkspace = () => {
       if (!hasApiSession()) return;
       void apiRequest<{
@@ -343,14 +467,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setAssumptions(data.assumptions.map(fromApiAssumption));
           setDecisions(data.decisions.map(fromApiDecision));
           setOffline(false);
+          void loadNotificationsAndPrefs(data.user.id);
         })
         .catch(() => active && setOffline(true));
     };
 
     loadWorkspace();
-    const subscription = supabase?.auth.onAuthStateChange((event) => {
+    const subscription = supabase?.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
         loadWorkspace();
+        if (event === "SIGNED_IN" && session?.access_token) {
+          void sendWelcomeEmailFn({
+            data: {
+              accessToken: session.access_token,
+              appUrl: window.location.origin,
+            },
+          }).catch(() => {});
+        }
       } else if (event === "SIGNED_OUT") {
         clearWorkspace();
       }
@@ -358,6 +491,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     return () => {
       active = false;
+      cleanupRealtime();
       subscription?.unsubscribe();
     };
   }, []);
@@ -422,6 +556,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const patchTask = useCallback(
     (id: string, patch: Partial<Task>) => {
+      const previous = tasksRef.current.find((t) => t.id === id);
       setTasks((prev) =>
         prev.map((t) =>
           t.id === id ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t,
@@ -431,7 +566,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
         void apiRequest(`/api/tasks/${id}`, {
           method: "PATCH",
           body: JSON.stringify(patch),
-        }).catch(() => setOffline(true));
+        })
+          .then(async () => {
+            if (!previous) return;
+            const nextAssignee =
+              patch.assigneeId === undefined ? previous.assigneeId : patch.assigneeId;
+            const nextStatus = patch.status ?? previous.status;
+            const assigneeChanged =
+              patch.assigneeId !== undefined && patch.assigneeId !== previous.assigneeId;
+            const statusChanged = patch.status !== undefined && patch.status !== previous.status;
+            if (!nextAssignee || (!assigneeChanged && !statusChanged)) return;
+            const accessToken = await getAccessToken();
+            if (!accessToken) return;
+            const projectName = projectsRef.current.find((p) => p.id === previous.projectId)?.name;
+            void sendTaskNotificationEmailFn({
+              data: {
+                accessToken,
+                type: assigneeChanged ? "task_assigned" : "task_updated",
+                assigneeId: nextAssignee,
+                taskTitle: patch.title ?? previous.title,
+                status: nextStatus,
+                projectName,
+                appUrl: window.location.origin,
+              },
+            }).catch(() => {});
+          })
+          .catch(() => setOffline(true));
       }
       touch();
     },
@@ -494,7 +654,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
             assigneeId: task.assigneeId,
             dueDate: task.dueDate,
           }),
-        }).catch(() => setOffline(true));
+        })
+          .then(async () => {
+            if (!task.assigneeId) return;
+            const accessToken = await getAccessToken();
+            if (!accessToken) return;
+            void sendTaskNotificationEmailFn({
+              data: {
+                accessToken,
+                type: "task_assigned",
+                assigneeId: task.assigneeId,
+                taskTitle: task.title,
+                status: task.status,
+                projectName: project?.name,
+                appUrl: window.location.origin,
+              },
+            }).catch(() => {});
+          })
+          .catch(() => setOffline(true));
       }
       logActivity("created task", task.title, task.projectId, task.id);
       touch();
@@ -690,14 +867,43 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [touch],
   );
 
-  const markRead = useCallback(
-    (id: string) =>
-      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n))),
-    [],
-  );
-  const markAllRead = useCallback(
-    () => setNotifications((prev) => prev.map((n) => ({ ...n, read: true }))),
-    [],
+  const markRead = useCallback((id: string) => {
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    if (supabase) {
+      void supabase.from("notifications").update({ is_read: true }).eq("id", id);
+    }
+  }, []);
+  const markAllRead = useCallback(() => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    const userId = teamUsers[0]?.id;
+    if (supabase && userId) {
+      void supabase
+        .from("notifications")
+        .update({ is_read: true })
+        .eq("user_id", userId)
+        .eq("is_read", false);
+    }
+  }, [teamUsers]);
+  const updateNotificationPreferences = useCallback(
+    (patch: Partial<NotificationPreferences>) => {
+      setNotificationPreferences((prev) => {
+        const next = { ...prev, ...patch };
+        const userId = teamUsers[0]?.id;
+        if (supabase && userId) {
+          void supabase.from("notification_preferences").upsert({
+            user_id: userId,
+            task_assignment_emails: next.taskAssignmentEmails,
+            project_invitation_emails: next.projectInvitationEmails,
+            deadline_reminder_emails: next.deadlineReminderEmails,
+            task_update_emails: next.taskUpdateEmails,
+            in_app_notifications: next.inAppNotifications,
+            updated_at: new Date().toISOString(),
+          });
+        }
+        return next;
+      });
+    },
+    [teamUsers],
   );
   const addView = useCallback(
     (name: string, filters: SavedView["filters"]) =>
@@ -775,6 +981,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       files,
       activities,
       notifications,
+      notificationPreferences,
+      updateNotificationPreferences,
       savedViews,
       commitments,
       assumptions,
@@ -829,6 +1037,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     files,
     activities,
     notifications,
+    notificationPreferences,
+    updateNotificationPreferences,
     savedViews,
     commitments,
     assumptions,

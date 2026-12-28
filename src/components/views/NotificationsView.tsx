@@ -1,4 +1,16 @@
-import { Bell, CheckCheck, UserCheck, Calendar, MessageSquare, Flag, AtSign } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  Bell,
+  CheckCheck,
+  CheckCircle2,
+  UserCheck,
+  UserPlus,
+  Calendar,
+  MessageSquare,
+  Flag,
+  AtSign,
+  RefreshCw,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader, UserAvatar, EmptyState } from "@/components/common/bits";
 import { useApp } from "@/lib/store";
@@ -8,21 +20,30 @@ import type { AppNotification } from "@/data/types";
 
 const notifIcon: Record<AppNotification["type"], typeof Bell> = {
   assignment: UserCheck,
+  reassignment: UserPlus,
   due: Calendar,
   mention: AtSign,
   milestone: Flag,
   comment: MessageSquare,
+  completed: CheckCircle2,
+  invite: UserPlus,
+  update: RefreshCw,
 };
 
 const notifColor: Record<AppNotification["type"], string> = {
   assignment: "text-brand bg-brand-soft",
+  reassignment: "text-brand bg-brand-soft",
   due: "text-warning bg-warning-soft",
   mention: "text-info bg-info-soft",
   milestone: "text-success bg-success-soft",
   comment: "text-muted-foreground bg-muted",
+  completed: "text-success bg-success-soft",
+  invite: "text-info bg-info-soft",
+  update: "text-muted-foreground bg-muted",
 };
 
 function NotificationItem({ notif }: { notif: AppNotification }) {
+  const navigate = useNavigate();
   const { users, markRead, openTask } = useApp();
   const actor = users.find((u) => u.id === notif.actorId);
   const Icon = notifIcon[notif.type];
@@ -32,7 +53,11 @@ function NotificationItem({ notif }: { notif: AppNotification }) {
     <div
       onClick={() => {
         markRead(notif.id);
-        if (notif.taskId) openTask(notif.taskId);
+        if (notif.taskId) {
+          openTask(notif.taskId);
+        } else if (notif.projectId) {
+          void navigate({ to: "/projects/$id", params: { id: notif.projectId } });
+        }
       }}
       className={cn(
         "group flex cursor-pointer gap-4 rounded-xl border p-4 transition-all hover:shadow-sm",

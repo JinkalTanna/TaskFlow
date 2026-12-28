@@ -132,7 +132,14 @@ import { hasApiSession } from "@/lib/api";
 
 function RootContent() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const isAuthRoute = ["/login", "/register", "/forgot-password"].includes(pathname);
+  const isAuthRoute = [
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/reset-password",
+    "/verify-otp",
+    "/auth/callback",
+  ].includes(pathname);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Sun,
   Moon,
@@ -10,15 +10,33 @@ import {
   AlignLeft,
   Check,
   Globe,
+  Mail,
+  Send,
+  Loader2,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { useApp, type Theme } from "@/lib/store";
+import { getAccessToken } from "@/lib/api";
+import { getEmailStatusFn, sendTestEmailFn } from "@/lib/email-actions";
+import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+
+type EmailEventRow = {
+  id: string;
+  recipient: string;
+  kind: string;
+  subject: string;
+  status: "sent" | "skipped" | "failed";
+  error_message: string | null;
+  created_at: string;
+};
 
 type Density = "comfortable" | "compact";
 
@@ -54,15 +72,73 @@ function ThemeOption({
 }
 
 export function SettingsView() {
-  const { theme, setTheme } = useApp();
+  const { theme, setTheme, workspaceId, notificationPreferences, updateNotificationPreferences } =
+    useApp();
   const [density, setDensity] = useState<Density>("comfortable");
 
-  // Notification preferences
-  const [notifAssignment, setNotifAssignment] = useState(true);
-  const [notifDue, setNotifDue] = useState(true);
-  const [notifMention, setNotifMention] = useState(true);
-  const [notifMilestone, setNotifMilestone] = useState(false);
-  const [notifEmail, setNotifEmail] = useState(false);
+  // Email delivery status & log
+  const [emailStatus, setEmailStatus] = useState<{
+    configured: boolean;
+    provider: string;
+    apiKeyConfigured: boolean;
+    fromConfigured: boolean;
+  } | null>(null);
+  const [emailEvents, setEmailEvents] = useState<EmailEventRow[]>([]);
+  const [loadingEmail, setLoadingEmail] = useState(false);
+  const [sendingTest, setSendingTest] = useState(false);
+
+  const loadEmailInfo = useCallback(async () => {
+    setLoadingEmail(true);
+    try {
+      const status = await getEmailStatusFn();
+      setEmailStatus(status);
+      if (supabase && workspaceId) {
+        const { data } = await supabase
+          .from("email_events")
+          .select("id, recipient, kind, subject, status, error_message, created_at")
+          .eq("workspace_id", workspaceId)
+          .order("created_at", { ascending: false })
+          .limit(10);
+        setEmailEvents((data as EmailEventRow[] | null) ?? []);
+      }
+    } catch {
+      // Non-fatal in local/offline preview
+    } finally {
+      setLoadingEmail(false);
+    }
+  }, [workspaceId]);
+
+  useEffect(() => {
+    void loadEmailInfo();
+  }, [loadEmailInfo]);
+
+  const handleSendTestEmail = async () => {
+    setSendingTest(true);
+    try {
+      const accessToken = await getAccessToken();
+      if (!accessToken) {
+        toast.error("Please sign in again before sending a test email.");
+        return;
+      }
+      const result = await sendTestEmailFn({
+        data: { accessToken, appUrl: window.location.origin },
+      });
+      if (result.status === "sent") {
+        toast.success("Test email sent! Check your inbox.");
+      } else if (result.status === "skipped") {
+        toast.info(result.errorMessage ?? "Email provider is not configured yet.");
+      } else {
+        toast.error(result.errorMessage ?? "Failed to send test email.");
+      }
+      await loadEmailInfo();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to send test email.");
+    } finally {
+      setSendingTest(false);
+    }
+  };
+
+  // Email delivery status & log
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -174,38 +250,41 @@ export function SettingsView() {
             {[
               {
                 id: "notif-assignment",
-                label: "Task assignments",
-                description: "When someone assigns you a task",
-                value: notifAssignment,
-                setter: setNotifAssignment,
+                label: "Task assignment emails",
+                description: "Receive an email when a task is assigned or reassigned to you",
+                value: notificationPreferences.taskAssignmentEmails,
+                onChange: (v: boolean) =>
+                  updateNotificationPreferences({ taskAssignmentEmails: v }),
+              },
+              {
+                id: "notif-invite",
+                label: "Project invitation emails",
+                description: "Receive an email when you're invited to a workspace or project",
+                value: notificationPreferences.projectInvitationEmails,
+                onChange: (v: boolean) =>
+                  updateNotificationPreferences({ projectInvitationEmails: v }),
               },
               {
                 id: "notif-due",
-                label: "Due date reminders",
-                description: "24 hours before a task is due",
-                value: notifDue,
-                setter: setNotifDue,
+                label: "Deadline reminder emails",
+                description: "24 hours before a task is due and on the due date",
+                value: notificationPreferences.deadlineReminderEmails,
+                onChange: (v: boolean) =>
+                  updateNotificationPreferences({ deadlineReminderEmails: v }),
               },
               {
-                id: "notif-mention",
-                label: "Mentions",
-                description: "When someone mentions you in a comment",
-                value: notifMention,
-                setter: setNotifMention,
+                id: "notif-updates",
+                label: "Task update emails",
+                description: "Receive emails for comments, status changes, and completions",
+                value: notificationPreferences.taskUpdateEmails,
+                onChange: (v: boolean) => updateNotificationPreferences({ taskUpdateEmails: v }),
               },
               {
-                id: "notif-milestone",
-                label: "Milestone updates",
-                description: "When project milestones are completed",
-                value: notifMilestone,
-                setter: setNotifMilestone,
-              },
-              {
-                id: "notif-email",
-                label: "Email digest",
-                description: "Daily summary of activity sent to your email",
-                value: notifEmail,
-                setter: setNotifEmail,
+                id: "notif-inapp",
+                label: "In-app notifications",
+                description: "Show real-time alerts in the notification bell and centre",
+                value: notificationPreferences.inAppNotifications,
+                onChange: (v: boolean) => updateNotificationPreferences({ inAppNotifications: v }),
               },
             ].map((item, i, arr) => (
               <div key={item.id}>
@@ -220,14 +299,18 @@ export function SettingsView() {
                     id={item.id}
                     checked={item.value}
                     onCheckedChange={(v) => {
-                      item.setter(v);
-                      toast.success(`${item.label} notifications ${v ? "enabled" : "disabled"}`);
+                      item.onChange(v);
+                      toast.success(`${item.label} ${v ? "enabled" : "disabled"}`);
                     }}
                   />
                 </div>
                 {i < arr.length - 1 && <Separator className="mt-4" />}
               </div>
             ))}
+            <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">
+              Essential security emails (email verification, OTP codes, and password resets) are
+              always enabled.
+            </p>
           </div>
         </CardContent>
       </Card>
@@ -277,6 +360,119 @@ export function SettingsView() {
             <Button variant="outline" size="sm" onClick={() => toast.info("Language settings")}>
               Change
             </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Email Delivery */}
+      <Card className="border-border/80 shadow-sm">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <div className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand">
+                <Mail className="size-4" />
+              </div>
+              <div>
+                <CardTitle className="text-base">Email Delivery</CardTitle>
+                <CardDescription className="text-xs">
+                  Custom transactional email pipeline (Resend) & delivery log.
+                </CardDescription>
+              </div>
+            </div>
+            <Badge
+              variant={emailStatus?.configured ? "default" : "secondary"}
+              className={cn(
+                emailStatus?.configured &&
+                  "bg-success-soft text-success hover:bg-success-soft border border-success/25",
+              )}
+            >
+              {emailStatus
+                ? emailStatus.configured
+                  ? "Connected"
+                  : "Not configured"
+                : "Checking…"}
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {emailStatus && !emailStatus.configured && (
+            <p className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+              Add <code className="font-mono text-foreground">RESEND_API_KEY</code> and{" "}
+              <code className="font-mono text-foreground">EMAIL_FROM</code> to your Vercel
+              environment variables (and redeploy) to enable live email delivery.
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              className="gap-1.5"
+              onClick={handleSendTestEmail}
+              disabled={sendingTest}
+            >
+              {sendingTest ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Send className="size-3.5" />
+              )}
+              Send test email
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => void loadEmailInfo()}
+              disabled={loadingEmail}
+            >
+              <RefreshCw className={cn("size-3.5", loadingEmail && "animate-spin")} />
+              Refresh log
+            </Button>
+          </div>
+
+          <Separator />
+
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">Recent delivery events</p>
+            {emailEvents.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No email events logged yet. Apply the{" "}
+                <code className="font-mono">202612250001_email_events.sql</code> migration and send
+                a test email to verify logging.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {emailEvents.map((event) => (
+                  <div
+                    key={event.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground">{event.subject}</p>
+                      <p className="truncate text-muted-foreground">
+                        {event.recipient} · {event.kind.replaceAll("_", " ")}
+                      </p>
+                      {event.error_message && (
+                        <p className="truncate text-danger">{event.error_message}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          event.status === "sent" && "border-success/30 text-success",
+                          event.status === "skipped" && "border-warning/30 text-warning",
+                          event.status === "failed" && "border-danger/30 text-danger",
+                        )}
+                      >
+                        {event.status}
+                      </Badge>
+                      <span className="text-muted-foreground">
+                        {new Date(event.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

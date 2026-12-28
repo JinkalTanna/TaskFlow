@@ -3,6 +3,7 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Bell,
   Calendar,
+  CheckCheck,
   ChevronsUpDown,
   Check,
   FolderKanban,
@@ -41,6 +42,7 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useApp } from "@/lib/store";
 import { signOutWithApi } from "@/lib/api";
+import { relativeTime } from "@/lib/format";
 import { OfflineBanner, UserAvatar } from "@/components/common/bits";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { TaskDrawer } from "@/components/task/TaskDrawer";
@@ -266,7 +268,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const { currentUser, notifications, setPaletteOpen, setNewTaskOpen, offline } = useApp();
+  const {
+    currentUser,
+    notifications,
+    markRead,
+    markAllRead,
+    openTask,
+    setPaletteOpen,
+    setNewTaskOpen,
+    offline,
+  } = useApp();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const unread = notifications.filter((n) => !n.read).length;
 
@@ -401,14 +412,103 @@ export function AppShell({ children }: { children: ReactNode }) {
                 >
                   <Plus className="size-4" aria-hidden /> New task
                 </Button>
-                <Link to="/notifications" aria-label={`Notifications, ${unread} unread`}>
-                  <Button variant="ghost" size="icon" className="relative">
-                    <Bell className="size-5" aria-hidden />
-                    {unread > 0 && (
-                      <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-danger ring-2 ring-background" />
-                    )}
-                  </Button>
-                </Link>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="relative"
+                      aria-label={`Notifications, ${unread} unread`}
+                    >
+                      <Bell className="size-5" aria-hidden />
+                      {unread > 0 && (
+                        <span className="absolute -top-0.5 -right-0.5 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-danger px-1 text-[10px] font-bold text-white ring-2 ring-background">
+                          {unread > 9 ? "9+" : unread}
+                        </span>
+                      )}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-80 p-0">
+                    <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
+                      <span className="text-sm font-semibold">Notifications</span>
+                      {unread > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllRead}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
+                        >
+                          <CheckCheck className="size-3.5" />
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-80 overflow-y-auto">
+                      {notifications.length === 0 ? (
+                        <div className="px-4 py-8 text-center">
+                          <Bell className="mx-auto size-6 text-muted-foreground/60" />
+                          <p className="mt-2 text-xs font-medium text-foreground">
+                            No notifications yet
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            Real-time updates will appear here.
+                          </p>
+                        </div>
+                      ) : (
+                        notifications.slice(0, 6).map((n) => (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => {
+                              markRead(n.id);
+                              if (n.taskId) {
+                                openTask(n.taskId);
+                              } else if (n.projectId) {
+                                void navigate({
+                                  to: "/projects/$id",
+                                  params: { id: n.projectId },
+                                });
+                              } else {
+                                void navigate({ to: "/notifications" });
+                              }
+                            }}
+                            className={cn(
+                              "flex w-full items-start gap-2.5 border-b border-border/50 px-3 py-2.5 text-left transition-colors hover:bg-accent last:border-b-0",
+                              !n.read && "bg-brand-soft/20",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "mt-1.5 size-2 shrink-0 rounded-full",
+                                n.read ? "bg-transparent" : "bg-brand",
+                              )}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-medium text-foreground">
+                                {n.title}
+                              </p>
+                              {n.body && (
+                                <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
+                                  {n.body}
+                                </p>
+                              )}
+                              <p className="mt-1 text-[10px] text-muted-foreground">
+                                {relativeTime(n.createdAt)}
+                              </p>
+                            </div>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                    <div className="border-t border-border p-2 text-center">
+                      <Link
+                        to="/notifications"
+                        className="text-xs font-medium text-brand hover:underline"
+                      >
+                        View all notifications
+                      </Link>
+                    </div>
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 <ThemeMenu />
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>

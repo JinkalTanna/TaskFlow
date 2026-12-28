@@ -106,7 +106,16 @@ export interface Activity {
 
 export interface AppNotification {
   id: string;
-  type: "assignment" | "due" | "mention" | "milestone" | "comment";
+  type:
+    | "assignment"
+    | "reassignment"
+    | "due"
+    | "mention"
+    | "milestone"
+    | "comment"
+    | "completed"
+    | "invite"
+    | "update";
   actorId: string | null;
   title: string;
   body: string;
@@ -114,6 +123,14 @@ export interface AppNotification {
   read: boolean;
   taskId?: string;
   projectId?: string;
+}
+
+export interface NotificationPreferences {
+  taskAssignmentEmails: boolean;
+  projectInvitationEmails: boolean;
+  deadlineReminderEmails: boolean;
+  taskUpdateEmails: boolean;
+  inAppNotifications: boolean;
 }
 
 export interface SavedView {

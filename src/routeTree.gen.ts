@@ -21,9 +21,12 @@ import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as RealityRouteImport } from './routes/reality'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ReportsRouteImport } from './routes/reports'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as TeamRouteImport } from './routes/team'
+import { Route as VerifyOtpRouteImport } from './routes/verify-otp'
+import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as ProjectsIdRouteImport } from './routes/projects.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -86,6 +89,11 @@ const ReportsRoute = ReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -99,6 +107,16 @@ const TasksRoute = TasksRouteImport.update({
 const TeamRoute = TeamRouteImport.update({
   id: '/team',
   path: '/team',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerifyOtpRoute = VerifyOtpRouteImport.update({
+  id: '/verify-otp',
+  path: '/verify-otp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProjectsIdRoute = ProjectsIdRouteImport.update({
@@ -120,9 +138,12 @@ export interface FileRoutesByFullPath {
   '/reality': typeof RealityRoute
   '/register': typeof RegisterRoute
   '/reports': typeof ReportsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
   '/team': typeof TeamRoute
+  '/verify-otp': typeof VerifyOtpRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/projects/$id': typeof ProjectsIdRoute
 }
 export interface FileRoutesByTo {
@@ -138,9 +159,12 @@ export interface FileRoutesByTo {
   '/reality': typeof RealityRoute
   '/register': typeof RegisterRoute
   '/reports': typeof ReportsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
   '/team': typeof TeamRoute
+  '/verify-otp': typeof VerifyOtpRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/projects/$id': typeof ProjectsIdRoute
 }
 export interface FileRoutesById {
@@ -157,9 +181,12 @@ export interface FileRoutesById {
   '/reality': typeof RealityRoute
   '/register': typeof RegisterRoute
   '/reports': typeof ReportsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
   '/team': typeof TeamRoute
+  '/verify-otp': typeof VerifyOtpRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/projects/$id': typeof ProjectsIdRoute
 }
 export interface FileRouteTypes {
@@ -177,9 +204,12 @@ export interface FileRouteTypes {
     | '/reality'
     | '/register'
     | '/reports'
+    | '/reset-password'
     | '/settings'
     | '/tasks'
     | '/team'
+    | '/verify-otp'
+    | '/auth/callback'
     | '/projects/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -195,9 +225,12 @@ export interface FileRouteTypes {
     | '/reality'
     | '/register'
     | '/reports'
+    | '/reset-password'
     | '/settings'
     | '/tasks'
     | '/team'
+    | '/verify-otp'
+    | '/auth/callback'
     | '/projects/$id'
   id:
     | '__root__'
@@ -213,9 +246,12 @@ export interface FileRouteTypes {
     | '/reality'
     | '/register'
     | '/reports'
+    | '/reset-password'
     | '/settings'
     | '/tasks'
     | '/team'
+    | '/verify-otp'
+    | '/auth/callback'
     | '/projects/$id'
   fileRoutesById: FileRoutesById
 }
@@ -232,9 +268,12 @@ export interface RootRouteChildren {
   RealityRoute: typeof RealityRoute
   RegisterRoute: typeof RegisterRoute
   ReportsRoute: typeof ReportsRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   SettingsRoute: typeof SettingsRoute
   TasksRoute: typeof TasksRoute
   TeamRoute: typeof TeamRoute
+  VerifyOtpRoute: typeof VerifyOtpRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -323,6 +362,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReportsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -342,6 +388,20 @@ declare module '@tanstack/react-router' {
       path: '/team'
       fullPath: '/team'
       preLoaderRoute: typeof TeamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verify-otp': {
+      id: '/verify-otp'
+      path: '/verify-otp'
+      fullPath: '/verify-otp'
+      preLoaderRoute: typeof VerifyOtpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/projects/$id': {
@@ -379,9 +439,12 @@ const rootRouteChildren: RootRouteChildren = {
   RealityRoute: RealityRoute,
   RegisterRoute: RegisterRoute,
   ReportsRoute: ReportsRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   SettingsRoute: SettingsRoute,
   TasksRoute: TasksRoute,
   TeamRoute: TeamRoute,
+  VerifyOtpRoute: VerifyOtpRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

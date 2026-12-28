@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { registerWithApi } from "@/lib/api";
+import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 
 export const Route = createFileRoute("/register")({
   component: RegisterPage,
@@ -95,9 +96,16 @@ function RegisterPage() {
     setState("loading");
     try {
       const result = await registerWithApi({ name: name.trim(), email: email.trim(), password });
-      setConfirmationPending(result.needsEmailConfirmation);
+      if (result.needsEmailConfirmation) {
+        void navigate({
+          to: "/verify-otp",
+          search: { email: email.trim(), type: "signup" },
+        });
+        return;
+      }
+      setConfirmationPending(false);
       setState("success");
-      if (!result.needsEmailConfirmation) setTimeout(() => navigate({ to: "/dashboard" }), 1000);
+      setTimeout(() => navigate({ to: "/dashboard" }), 1000);
       return;
     } catch (apiError) {
       setSubmitError(apiError instanceof Error ? apiError.message : "Unable to create account.");
@@ -250,6 +258,20 @@ function RegisterPage() {
                   "Create account"
                 )}
               </Button>
+
+              <div className="relative flex items-center py-1">
+                <div className="flex-1 border-t border-border" />
+                <span className="px-3 text-xs uppercase text-muted-foreground">or</span>
+                <div className="flex-1 border-t border-border" />
+              </div>
+
+              <GoogleAuthButton
+                onError={(msg) => {
+                  setSubmitError(msg);
+                  setState("error");
+                }}
+                disabled={state === "loading"}
+              />
             </form>
           )}
 
