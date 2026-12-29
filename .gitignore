@@ -36,3 +36,4 @@ backend/data/
 
 .vercel/
 .env*
+supabase/.temp/
