@@ -80,6 +80,10 @@ function LoginPage() {
     try {
       await resendConfirmationEmail(email.trim());
       setResendState("sent");
+      void navigate({
+        to: "/verify-otp",
+        search: { email: email.trim(), type: "signup" },
+      });
     } catch (resendError) {
       setErrorMsg(resendError instanceof Error ? resendError.message : "Unable to resend email.");
       setResendState("idle");
@@ -218,10 +222,10 @@ function LoginPage() {
                     onClick={handleResendConfirmation}
                   >
                     {resendState === "sending"
-                      ? "Sending confirmation…"
+                      ? "Sending 6-digit OTP…"
                       : resendState === "sent"
-                        ? "Confirmation email sent"
-                        : "Resend confirmation email"}
+                        ? "Redirecting to OTP screen…"
+                        : "Verify email with 6-digit OTP"}
                   </Button>
                 )}
               </div>
