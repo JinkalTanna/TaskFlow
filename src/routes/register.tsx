@@ -161,9 +161,11 @@ function RegisterPage() {
                 </Label>
                 <Input
                   id="reg-name"
-                  placeholder="Jinkal Tanna"
+                  autoComplete="name"
+                  placeholder="Alex Morgan"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
+                  aria-invalid={!!errors.name}
                   className={cn("h-9", errors.name && "border-danger")}
                 />
                 {errors.name && <p className="text-[11px] text-danger">{errors.name}</p>}
@@ -176,9 +178,11 @@ function RegisterPage() {
                 <Input
                   id="reg-email"
                   type="email"
+                  autoComplete="email"
                   placeholder="you@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  aria-invalid={!!errors.email}
                   className={cn("h-9", errors.email && "border-danger")}
                 />
                 {errors.email && <p className="text-[11px] text-danger">{errors.email}</p>}
@@ -193,9 +197,11 @@ function RegisterPage() {
                     <Input
                       id="reg-password"
                       type={showPassword ? "text" : "password"}
+                      autoComplete="new-password"
                       placeholder="8+ characters"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
+                      aria-invalid={!!errors.password}
                       className={cn("h-9 pr-9", errors.password && "border-danger")}
                     />
                     <button
@@ -221,9 +227,11 @@ function RegisterPage() {
                   <Input
                     id="reg-confirm"
                     type="password"
+                    autoComplete="new-password"
                     placeholder="Repeat password"
                     value={confirm}
                     onChange={(e) => setConfirm(e.target.value)}
+                    aria-invalid={!!errors.confirm}
                     className={cn("h-9", errors.confirm && "border-danger")}
                   />
                   {errors.confirm && <p className="text-[11px] text-danger">{errors.confirm}</p>}
@@ -245,14 +253,8 @@ function RegisterPage() {
                     htmlFor="reg-terms"
                     className="text-xs font-normal cursor-pointer leading-snug"
                   >
-                    I agree to the{" "}
-                    <a href="#" className="text-brand hover:underline">
-                      Terms of Service
-                    </a>{" "}
-                    and{" "}
-                    <a href="#" className="text-brand hover:underline">
-                      Privacy Policy
-                    </a>
+                    I agree to the <span className="font-medium text-brand">Terms of Service</span>{" "}
+                    and <span className="font-medium text-brand">Privacy Policy</span>
                   </Label>
                 </div>
                 {errors.agreed && <p className="text-[11px] text-danger">{errors.agreed}</p>}

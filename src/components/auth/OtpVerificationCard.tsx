@@ -93,6 +93,10 @@ export function OtpVerificationCard({
 
       <div className="flex justify-center">
         <InputOTP
+          id="otp-code"
+          name="otp"
+          aria-label="6-digit verification code"
+          autoComplete="one-time-code"
           maxLength={6}
           value={code}
           onChange={(val) => {

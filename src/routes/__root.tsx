@@ -132,6 +132,9 @@ import { hasApiSession } from "@/lib/api";
 
 function RootContent() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const isMatched = useRouterState({
+    select: (s) => s.matches.some((m) => m.routeId !== "__root__"),
+  });
   const isAuthRoute = [
     "/login",
     "/register",
@@ -146,7 +149,7 @@ function RootContent() {
     setMounted(true);
   }, []);
 
-  if (isAuthRoute) {
+  if (isAuthRoute || !isMatched) {
     return <Outlet />;
   }
 

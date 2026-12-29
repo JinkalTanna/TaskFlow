@@ -183,7 +183,9 @@ function LoginPage() {
             <p className="text-sm text-muted-foreground">
               {state === "success"
                 ? "Redirecting you to your dashboard…"
-                : "Enter your credentials to continue"}
+                : authMode === "otp"
+                  ? "Enter your email to receive a 6-digit login code"
+                  : "Enter your credentials to continue"}
             </p>
           </div>
 
