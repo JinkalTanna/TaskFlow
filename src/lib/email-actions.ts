@@ -97,6 +97,16 @@ const taskNotificationSchema = z.object({
   appUrl: z.string().url().optional(),
 });
 
+const projectInviteSchema = z.object({
+  accessToken: z.string().min(10),
+  recipientEmail: z.string().email(),
+  recipientName: z.string().optional(),
+  workspaceName: z.string().min(1).max(200).optional(),
+  role: z.string().min(1).max(50).optional(),
+  inviteToken: z.string().min(1).optional(),
+  appUrl: z.string().url().optional(),
+});
+
 export const getEmailStatusFn = createServerFn({ method: "GET" }).handler(async () => {
   const { getEmailProviderConfig } = await import("@/lib/email.server");
   const config = getEmailProviderConfig();
@@ -233,4 +243,69 @@ export const sendTaskNotificationEmailFn = createServerFn({ method: "POST" })
     });
 
     return result;
+  });
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+export const sendProjectInviteEmailFn = createServerFn({ method: "POST" })
+  .validator((data: unknown) => projectInviteSchema.parse(data))
+  .handler(async ({ data }) => {
+    const { getEmailProviderConfig, sendTransactionalEmail } = await import("@/lib/email.server");
+    const { user, workspaceId } = await authenticateAndGetContext(data.accessToken);
+    if (!workspaceId) {
+      return { status: "skipped" as const, provider: "resend" as const };
+    }
+
+    const recipient = data.recipientEmail.trim().toLowerCase();
+    const inviterName = String(
+      user.user_metadata["name"] ?? user.email?.split("@")[0] ?? "A teammate",
+    );
+    const workspaceLabel = data.workspaceName?.trim() || "a TaskFlow workspace";
+    const roleLabel = data.role?.trim() || "Member";
+    const baseUrl = (data.appUrl ?? getEmailProviderConfig().appUrl).replace(/\/$/, "");
+    const acceptUrl = data.inviteToken
+      ? `${baseUrl}/invite/${encodeURIComponent(data.inviteToken)}`
+      : `${baseUrl}/login`;
+    const greetingName = data.recipientName?.trim() || recipient.split("@")[0] || "there";
+
+    const subject = `${inviterName} invited you to ${workspaceLabel} on TaskFlow`;
+    const text = `Hi ${greetingName},\n\n${inviterName} invited you to join ${workspaceLabel} as ${roleLabel}.\n\nAccept invitation: ${acceptUrl}\n`;
+    const html = `<!doctype html>
+<html lang="en">
+  <body style="margin:0;padding:0;background-color:#f8f5ef;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1917;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#ffffff;border:1px solid #e7e5e4;border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="padding:28px;">
+                <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;font-weight:700;color:#1c1917;">You're invited to ${escapeHtml(workspaceLabel)}</h1>
+                <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#44403c;">Hi ${escapeHtml(greetingName)}, <strong>${escapeHtml(inviterName)}</strong> invited you to collaborate in <strong>${escapeHtml(workspaceLabel)}</strong> as <strong>${escapeHtml(roleLabel)}</strong>.</p>
+                <table role="presentation" cellspacing="0" cellpadding="0" style="margin-top:20px;">
+                  <tr>
+                    <td style="border-radius:10px;background-color:#d97706;">
+                      <a href="${escapeHtml(acceptUrl)}" style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">Accept invitation</a>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+    // Note: email_events CHECK constraint currently allows
+    // ('welcome', 'task_assigned', 'task_updated', 'password_reset', 'test'),
+    // so we send directly without inserting an unsupported kind.
+    return sendTransactionalEmail({ to: recipient, subject, html, text });
   });

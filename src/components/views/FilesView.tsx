@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { PageHeader, UserAvatar, EmptyState } from "@/components/common/bits";
 import { useApp } from "@/lib/store";
+import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { formatDate } from "@/lib/format";
 import { toast } from "sonner";
@@ -164,14 +165,14 @@ function FileRow({
 }
 
 export function FilesView() {
-  const { files, users } = useApp();
+  const { files, users, currentUser, workspaceId } = useApp();
   const [localFiles, setLocalFiles] = useState<TaskFile[]>(files);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFileUpload = (uploadedFiles: FileList | null) => {
+  const handleFileUpload = async (uploadedFiles: FileList | null) => {
     if (!uploadedFiles || uploadedFiles.length === 0) return;
     const file = uploadedFiles[0];
     if (!file) return;
@@ -185,8 +186,7 @@ export function FilesView() {
     setUploadError(null);
     setUploading(true);
 
-    // Simulate upload progress
-    setTimeout(() => {
+    try {
       const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
       const typeMap: Record<string, string> = {
         pdf: "PDF",
@@ -199,19 +199,46 @@ export function FilesView() {
         docx: "Document",
         fig: "Figma",
       };
+
       const newFile: TaskFile = {
         id: `f-local-${Date.now()}`,
         name: file.name,
         type: typeMap[ext] ?? "Document",
         size: file.size,
-        uploadedById: "u-1",
+        uploadedById: currentUser.id,
         uploadedAt: new Date().toISOString(),
         projectId: "p-1",
       };
+
+      if (supabase && workspaceId) {
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const storagePath = `${workspaceId}/${Date.now()}-${safeName}`;
+        const { error } = await supabase.storage
+          .from("task-files")
+          .upload(storagePath, file, { upsert: false });
+
+        if (error) {
+          setLocalFiles((prev) => [newFile, ...prev]);
+          toast.warning(
+            `Saved "${file.name}" locally. Create the "task-files" bucket in Supabase Storage to enable cloud uploads.`,
+          );
+          return;
+        }
+
+        setLocalFiles((prev) => [newFile, ...prev]);
+        toast.success(`${file.name} uploaded to cloud storage`);
+        return;
+      }
+
       setLocalFiles((prev) => [newFile, ...prev]);
+      toast.success(`${file.name} added locally`);
+    } catch {
+      toast.warning(
+        `Could not upload "${file.name}" to cloud storage. It has been kept in this session.`,
+      );
+    } finally {
       setUploading(false);
-      toast.success(`${file.name} uploaded successfully`);
-    }, 1200);
+    }
   };
 
   const totalSize = localFiles.reduce((acc, f) => acc + f.size, 0);
@@ -227,7 +254,9 @@ export function FilesView() {
               ref={fileInputRef}
               type="file"
               className="hidden"
-              onChange={(e) => handleFileUpload(e.target.files)}
+              onChange={(e) => {
+                void handleFileUpload(e.target.files);
+              }}
             />
             <Button
               onClick={() => fileInputRef.current?.click()}
@@ -265,7 +294,7 @@ export function FilesView() {
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          handleFileUpload(e.dataTransfer.files);
+          void handleFileUpload(e.dataTransfer.files);
         }}
         onClick={() => fileInputRef.current?.click()}
         className={cn(

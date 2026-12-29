@@ -197,6 +197,16 @@ async function workspaceContext() {
   };
 }
 
+export async function acceptWorkspaceInvitation(token: string) {
+  const trimmed = token.trim();
+  if (!trimmed) throw new Error("Invitation token is missing.");
+  const { data, error } = await requireSupabase().rpc("accept_workspace_invitation", {
+    p_token: trimmed,
+  });
+  if (error) throw new Error(readableError(error.message));
+  return data as { workspace_id: string; role: string };
+}
+
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   const body = init.body ? (JSON.parse(String(init.body)) as Row) : {};

@@ -116,6 +116,47 @@ export function DashboardView() {
     day: "numeric",
   });
 
+  if (projects.length === 0 && tasks.length === 0) {
+    return (
+      <div className="space-y-6">
+        <div className="relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-brand/10 via-primary/5 to-card p-8 shadow-xs sm:p-12">
+          <div className="mx-auto flex max-w-xl flex-col items-center space-y-5 text-center">
+            <div className="grid size-14 place-items-center rounded-2xl bg-brand-soft text-brand shadow-xs">
+              <FolderKanban className="size-7" />
+            </div>
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/80 px-2.5 py-0.5 text-xs text-muted-foreground backdrop-blur">
+                <CalendarIcon className="size-3.5 text-brand" /> {todayStr}
+              </div>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                Welcome to TaskFlow — create your first project
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                Hi {currentUser.name.split(" ")[0]}! Your workspace is ready. Start by creating a
+                project to organize tasks, milestones, and team updates—or configure your workspace
+                preferences first.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <Button asChild size="lg" className="gap-2">
+                <Link to="/projects">
+                  <Plus className="size-4" />
+                  Create project
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="lg" className="gap-2">
+                <Link to="/settings">
+                  Explore settings
+                  <ArrowUpRight className="size-4" />
+                </Link>
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Hero Welcome Banner */}

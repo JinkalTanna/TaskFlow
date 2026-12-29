@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   Bell,
+  Check,
   CheckCheck,
   CheckCircle2,
+  MailOpen,
   UserCheck,
   UserPlus,
   Calendar,
@@ -14,9 +17,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { PageHeader, UserAvatar, EmptyState } from "@/components/common/bits";
 import { useApp } from "@/lib/store";
+import { supabase } from "@/lib/supabase";
 import { relativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AppNotification } from "@/data/types";
+import { toast } from "sonner";
 
 const notifIcon: Record<AppNotification["type"], typeof Bell> = {
   assignment: UserCheck,
@@ -42,9 +47,19 @@ const notifColor: Record<AppNotification["type"], string> = {
   update: "text-muted-foreground bg-muted",
 };
 
-function NotificationItem({ notif }: { notif: AppNotification }) {
+function NotificationItem({
+  notif,
+  isRead,
+  onToggleRead,
+  onMarkRead,
+}: {
+  notif: AppNotification;
+  isRead: boolean;
+  onToggleRead: (notif: AppNotification, nextRead: boolean) => void;
+  onMarkRead: (id: string) => void;
+}) {
   const navigate = useNavigate();
-  const { users, markRead, openTask } = useApp();
+  const { users, openTask } = useApp();
   const actor = users.find((u) => u.id === notif.actorId);
   const Icon = notifIcon[notif.type];
   const colorClass = notifColor[notif.type];
@@ -52,7 +67,9 @@ function NotificationItem({ notif }: { notif: AppNotification }) {
   return (
     <div
       onClick={() => {
-        markRead(notif.id);
+        if (!isRead) {
+          onMarkRead(notif.id);
+        }
         if (notif.taskId) {
           openTask(notif.taskId);
         } else if (notif.projectId) {
@@ -61,7 +78,7 @@ function NotificationItem({ notif }: { notif: AppNotification }) {
       }}
       className={cn(
         "group flex cursor-pointer gap-4 rounded-xl border p-4 transition-all hover:shadow-sm",
-        notif.read
+        isRead
           ? "border-border/60 bg-card"
           : "border-brand/20 bg-brand-soft/10 hover:border-brand/30",
       )}
@@ -86,16 +103,14 @@ function NotificationItem({ notif }: { notif: AppNotification }) {
           </div>
         )}
         {/* Unread dot */}
-        {!notif.read && (
+        {!isRead && (
           <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-brand ring-2 ring-background" />
         )}
       </div>
 
       {/* Content */}
       <div className="min-w-0 flex-1">
-        <p
-          className={cn("text-sm", notif.read ? "text-foreground" : "font-medium text-foreground")}
-        >
+        <p className={cn("text-sm", isRead ? "text-foreground" : "font-medium text-foreground")}>
           {notif.title}
         </p>
         {notif.body && (
@@ -104,20 +119,82 @@ function NotificationItem({ notif }: { notif: AppNotification }) {
         <p className="mt-1.5 text-[11px] text-muted-foreground">{relativeTime(notif.createdAt)}</p>
       </div>
 
-      {/* Mark read indicator */}
-      {!notif.read && (
-        <div className="flex shrink-0 items-start">
-          <span className="mt-1 size-2 rounded-full bg-brand" aria-label="Unread" />
-        </div>
-      )}
+      {/* Read / Unread toggle */}
+      <div className="flex shrink-0 items-start gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 gap-1 px-2 text-xs text-muted-foreground opacity-80 hover:opacity-100"
+          aria-label={isRead ? "Mark as unread" : "Mark as read"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleRead(notif, !isRead);
+          }}
+        >
+          {isRead ? (
+            <>
+              <MailOpen className="size-3.5" />
+              <span className="hidden sm:inline">Mark unread</span>
+            </>
+          ) : (
+            <>
+              <Check className="size-3.5" />
+              <span className="hidden sm:inline">Mark read</span>
+            </>
+          )}
+        </Button>
+        {!isRead && <span className="mt-2 size-2 rounded-full bg-brand" aria-label="Unread" />}
+      </div>
     </div>
   );
 }
 
 export function NotificationsView() {
-  const { notifications, markAllRead } = useApp();
-  const unread = notifications.filter((n) => !n.read);
-  const read = notifications.filter((n) => n.read);
+  const { notifications, markRead, markAllRead } = useApp();
+  const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [readOverrides, setReadOverrides] = useState<Record<string, boolean>>({});
+
+  const isNotifRead = (notif: AppNotification) => readOverrides[notif.id] ?? notif.read;
+
+  const handleMarkRead = (id: string) => {
+    setReadOverrides((prev) => ({ ...prev, [id]: true }));
+    markRead(id);
+  };
+
+  const handleToggleRead = (notif: AppNotification, nextRead: boolean) => {
+    setReadOverrides((prev) => ({ ...prev, [notif.id]: nextRead }));
+    if (nextRead) {
+      markRead(notif.id);
+      return;
+    }
+
+    if (supabase) {
+      void supabase
+        .from("notifications")
+        .update({ is_read: false })
+        .eq("id", notif.id)
+        .then(({ error }) => {
+          if (error) {
+            toast.error("Could not mark notification as unread");
+            setReadOverrides((prev) => ({ ...prev, [notif.id]: true }));
+          }
+        });
+    }
+  };
+
+  const handleMarkAllRead = () => {
+    const next: Record<string, boolean> = {};
+    for (const n of notifications) {
+      next[n.id] = true;
+    }
+    setReadOverrides(next);
+    markAllRead();
+  };
+
+  const unread = notifications.filter((n) => !isNotifRead(n));
+  const read = notifications.filter((n) => isNotifRead(n));
+  const showReadSection = filter === "all" && read.length > 0;
 
   return (
     <div className="space-y-6">
@@ -129,12 +206,38 @@ export function NotificationsView() {
             : "All caught up!"
         }
         actions={
-          unread.length > 0 ? (
-            <Button variant="outline" size="sm" onClick={markAllRead} className="gap-1.5">
-              <CheckCheck className="size-4" />
-              Mark all read
-            </Button>
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5"
+              role="group"
+              aria-label="Filter notifications"
+            >
+              <Button
+                type="button"
+                variant={filter === "all" ? "secondary" : "ghost"}
+                size="sm"
+                className="h-7 px-3 text-xs"
+                onClick={() => setFilter("all")}
+              >
+                All ({notifications.length})
+              </Button>
+              <Button
+                type="button"
+                variant={filter === "unread" ? "secondary" : "ghost"}
+                size="sm"
+                className="h-7 px-3 text-xs"
+                onClick={() => setFilter("unread")}
+              >
+                Unread ({unread.length})
+              </Button>
+            </div>
+            {unread.length > 0 && (
+              <Button variant="outline" size="sm" onClick={handleMarkAllRead} className="gap-1.5">
+                <CheckCheck className="size-4" />
+                Mark all read
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -143,6 +246,12 @@ export function NotificationsView() {
           icon={Bell}
           title="No notifications"
           description="You're all caught up. Notifications about tasks, mentions, and milestones will appear here."
+        />
+      ) : filter === "unread" && unread.length === 0 ? (
+        <EmptyState
+          icon={Bell}
+          title="No unread notifications"
+          description="You're all caught up. Switch to All to view earlier notifications."
         />
       ) : (
         <div className="space-y-6">
@@ -156,21 +265,33 @@ export function NotificationsView() {
               </div>
               <div className="space-y-2">
                 {unread.map((n) => (
-                  <NotificationItem key={n.id} notif={n} />
+                  <NotificationItem
+                    key={n.id}
+                    notif={n}
+                    isRead={false}
+                    onToggleRead={handleToggleRead}
+                    onMarkRead={handleMarkRead}
+                  />
                 ))}
               </div>
             </section>
           )}
 
           {/* Read */}
-          {read.length > 0 && (
+          {showReadSection && (
             <section>
               <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Earlier
               </h2>
               <div className="space-y-2">
                 {read.map((n) => (
-                  <NotificationItem key={n.id} notif={n} />
+                  <NotificationItem
+                    key={n.id}
+                    notif={n}
+                    isRead={true}
+                    onToggleRead={handleToggleRead}
+                    onMarkRead={handleMarkRead}
+                  />
                 ))}
               </div>
             </section>

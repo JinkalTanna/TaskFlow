@@ -133,6 +133,17 @@ export interface NotificationPreferences {
   inAppNotifications: boolean;
 }
 
+export interface WorkspaceInvitation {
+  id: string;
+  workspaceId: string;
+  email: string;
+  role: MemberRole;
+  token: string;
+  status: "pending" | "accepted" | "revoked" | "expired";
+  expiresAt: string;
+  createdAt: string;
+}
+
 export interface SavedView {
   id: string;
   name: string;

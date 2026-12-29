@@ -249,14 +249,7 @@ function SidebarBody({
           }}
         >
           <Sparkles className="size-4 text-brand" aria-hidden />
-          {!collapsed && (
-            <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
-              AI Assistant
-              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                Ollama
-              </span>
-            </span>
-          )}
+          {!collapsed && <span className="min-w-0 flex-1 truncate text-left">AI Assistant</span>}
         </Button>
       </div>
     </>

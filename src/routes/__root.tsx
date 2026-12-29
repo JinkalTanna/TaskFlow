@@ -135,14 +135,17 @@ function RootContent() {
   const isMatched = useRouterState({
     select: (s) => s.matches.some((m) => m.routeId !== "__root__"),
   });
-  const isAuthRoute = [
-    "/login",
-    "/register",
-    "/forgot-password",
-    "/reset-password",
-    "/verify-otp",
-    "/auth/callback",
-  ].includes(pathname);
+  const isAuthRoute =
+    [
+      "/login",
+      "/register",
+      "/forgot-password",
+      "/reset-password",
+      "/verify-otp",
+      "/auth/callback",
+      "/terms",
+      "/privacy",
+    ].includes(pathname) || pathname.startsWith("/invite/");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {

@@ -8,15 +8,19 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { toast } from "sonner";
 import type {
   Activity,
   Assumption,
   AppNotification,
+  Comment,
   Commitment,
   Decision,
+  Milestone,
   NotificationPreferences,
   Project,
   SavedView,
+  Subtask,
   Task,
   TaskFile,
   TaskPriority,
@@ -25,7 +29,11 @@ import type {
   Workspace,
 } from "@/data/types";
 import { apiRequest, getAccessToken, hasApiSession } from "@/lib/api";
-import { sendTaskNotificationEmailFn, sendWelcomeEmailFn } from "@/lib/email-actions";
+import {
+  sendProjectInviteEmailFn,
+  sendTaskNotificationEmailFn,
+  sendWelcomeEmailFn,
+} from "@/lib/email-actions";
 import { supabase } from "@/lib/supabase";
 
 export type Theme = "light" | "dark" | "system";
@@ -70,6 +78,7 @@ interface AppState {
   theme: Theme;
   setTheme: (t: Theme) => void;
   sync: SyncState;
+  isHydrating: boolean;
   offline: boolean;
   setOffline: (v: boolean) => void;
   // task actions
@@ -89,6 +98,7 @@ interface AppState {
   deleteProject: (id: string) => void;
   // notifications
   markRead: (id: string) => void;
+  toggleRead: (id: string) => void;
   markAllRead: () => void;
   // views
   addView: (name: string, filters: SavedView["filters"]) => void;
@@ -125,6 +135,9 @@ type ApiProject = {
   description: string;
   status: Project["status"];
   health: Project["health"];
+  owner_id?: string | null;
+  start_date?: string | null;
+  due_date?: string | null;
 };
 type ApiTask = {
   id: string;
@@ -134,10 +147,49 @@ type ApiTask = {
   status: Task["status"];
   priority: Task["priority"];
   assignee_id: string | null;
+  start_date?: string | null;
   due_date: string | null;
+  estimate_hours?: number | string | null;
+  labels?: string[] | null;
+  recurrence?: Task["recurrence"] | null;
   created_by: string;
   created_at: string;
   updated_at: string;
+};
+type ApiComment = {
+  id: string;
+  task_id: string;
+  author_id: string;
+  body: string;
+  created_at: string;
+};
+type ApiSubtask = {
+  id: string;
+  task_id: string;
+  title: string;
+  done: boolean;
+  position?: number;
+};
+type ApiMilestone = {
+  id: string;
+  project_id: string;
+  title: string;
+  due_date: string | null;
+  done: boolean;
+};
+type ApiActivity = {
+  id: string;
+  actor_id: string | null;
+  action: string;
+  target: string;
+  project_id: string | null;
+  task_id: string | null;
+  created_at: string;
+};
+type ApiSavedView = {
+  id: string;
+  name: string;
+  filters: SavedView["filters"] | null;
 };
 type ApiUser = { id: string; email: string; name: string };
 type ApiWorkspace = { id: string; name: string; plan: string };
@@ -210,10 +262,10 @@ const fromApiProject = (project: ApiProject): Project => ({
   description: project.description,
   status: project.status,
   health: project.health,
-  ownerId: "",
+  ownerId: project.owner_id ?? "",
   memberIds: [],
-  startDate: "",
-  dueDate: "",
+  startDate: project.start_date ?? "",
+  dueDate: project.due_date ?? "",
   milestones: [],
 });
 
@@ -259,16 +311,16 @@ const fromApiTask = (task: ApiTask): Task => ({
   priority: task.priority,
   assigneeId: task.assignee_id,
   createdById: task.created_by,
-  startDate: null,
+  startDate: task.start_date ?? null,
   dueDate: task.due_date,
-  estimateHours: 0,
-  labels: [],
+  estimateHours: Number(task.estimate_hours ?? 0),
+  labels: Array.isArray(task.labels) ? task.labels : [],
   subtasks: [],
   comments: [],
   blockedBy: [],
   blocks: [],
   relatedTo: [],
-  recurrence: "none",
+  recurrence: task.recurrence ?? "none",
   parentTaskId: null,
   attachmentIds: [],
   createdAt: task.created_at,
@@ -310,6 +362,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [workspaceId, setWorkspaceId] = useState("");
   const [theme, setThemeState] = useState<Theme>("system");
   const [sync, setSync] = useState<SyncState>("idle");
+  const [isHydrating, setIsHydrating] = useState(false);
   const [offline, setOffline] = useState(false);
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [newTaskOpen, setNewTaskOpenState] = useState(false);
@@ -372,7 +425,151 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setCommitments([]);
       setAssumptions([]);
       setDecisions([]);
+      setActivities([]);
+      setSavedViews([]);
+      setIsHydrating(false);
       setOffline(false);
+    };
+
+    const hydrateOptionalTables = async (wsId: string, taskIds: string[], projectIds: string[]) => {
+      if (!supabase) return;
+      const client = supabase;
+      const [commentsRes, subtasksRes, milestonesRes, activitiesRes, viewsRes] =
+        await Promise.allSettled([
+          taskIds.length
+            ? client
+                .from("task_comments")
+                .select("id, task_id, author_id, body, created_at")
+                .in("task_id", taskIds)
+                .order("created_at", { ascending: true })
+            : Promise.resolve({ data: [], error: null }),
+          taskIds.length
+            ? client
+                .from("task_subtasks")
+                .select("id, task_id, title, done, position")
+                .in("task_id", taskIds)
+                .order("position", { ascending: true })
+            : Promise.resolve({ data: [], error: null }),
+          projectIds.length
+            ? client
+                .from("project_milestones")
+                .select("id, project_id, title, due_date, done")
+                .in("project_id", projectIds)
+                .order("position", { ascending: true })
+            : Promise.resolve({ data: [], error: null }),
+          client
+            .from("activities")
+            .select("id, actor_id, action, target, project_id, task_id, created_at")
+            .eq("workspace_id", wsId)
+            .order("created_at", { ascending: false })
+            .limit(100),
+          client
+            .from("saved_views")
+            .select("id, name, filters")
+            .eq("workspace_id", wsId)
+            .order("created_at", { ascending: false }),
+        ]);
+
+      if (!active) return;
+
+      if (
+        commentsRes.status === "fulfilled" &&
+        !commentsRes.value.error &&
+        Array.isArray(commentsRes.value.data)
+      ) {
+        const byTask = new Map<string, Comment[]>();
+        for (const row of commentsRes.value.data as ApiComment[]) {
+          const list = byTask.get(row.task_id) ?? [];
+          list.push({
+            id: row.id,
+            authorId: row.author_id,
+            body: row.body,
+            createdAt: row.created_at,
+          });
+          byTask.set(row.task_id, list);
+        }
+        setTasks((prev) =>
+          prev.map((t) => {
+            const comments = byTask.get(t.id);
+            return comments ? { ...t, comments } : t;
+          }),
+        );
+      }
+
+      if (
+        subtasksRes.status === "fulfilled" &&
+        !subtasksRes.value.error &&
+        Array.isArray(subtasksRes.value.data)
+      ) {
+        const byTask = new Map<string, Subtask[]>();
+        for (const row of subtasksRes.value.data as ApiSubtask[]) {
+          const list = byTask.get(row.task_id) ?? [];
+          list.push({ id: row.id, title: row.title, done: Boolean(row.done) });
+          byTask.set(row.task_id, list);
+        }
+        setTasks((prev) =>
+          prev.map((t) => {
+            const subtasks = byTask.get(t.id);
+            return subtasks ? { ...t, subtasks } : t;
+          }),
+        );
+      }
+
+      if (
+        milestonesRes.status === "fulfilled" &&
+        !milestonesRes.value.error &&
+        Array.isArray(milestonesRes.value.data)
+      ) {
+        const byProject = new Map<string, Milestone[]>();
+        for (const row of milestonesRes.value.data as ApiMilestone[]) {
+          const list = byProject.get(row.project_id) ?? [];
+          list.push({
+            id: row.id,
+            title: row.title,
+            date: row.due_date ?? "",
+            done: Boolean(row.done),
+          });
+          byProject.set(row.project_id, list);
+        }
+        setProjects((prev) =>
+          prev.map((p) => {
+            const milestones = byProject.get(p.id);
+            return milestones ? { ...p, milestones } : p;
+          }),
+        );
+      }
+
+      if (
+        activitiesRes.status === "fulfilled" &&
+        !activitiesRes.value.error &&
+        Array.isArray(activitiesRes.value.data)
+      ) {
+        setActivities(
+          (activitiesRes.value.data as ApiActivity[]).map((row) => ({
+            id: row.id,
+            actorId: row.actor_id ?? "",
+            action: row.action,
+            target: row.target,
+            projectId: row.project_id,
+            taskId: row.task_id,
+            createdAt: row.created_at,
+          })),
+        );
+      }
+
+      if (
+        viewsRes.status === "fulfilled" &&
+        !viewsRes.value.error &&
+        Array.isArray(viewsRes.value.data)
+      ) {
+        setSavedViews(
+          (viewsRes.value.data as ApiSavedView[]).map((row) => ({
+            id: row.id,
+            name: row.name,
+            filters: row.filters ?? {},
+          })),
+        );
+      }
     };
 
     const loadNotificationsAndPrefs = async (userId: string) => {
@@ -423,6 +620,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             setNotifications((prev) =>
               prev.some((n) => n.id === incoming.id) ? prev : [incoming, ...prev],
             );
+            toast(incoming.title, { description: incoming.body });
           },
         )
         .on(
@@ -443,7 +641,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
 
     const loadWorkspace = () => {
-      if (!hasApiSession()) return;
+      if (!hasApiSession()) {
+        setIsHydrating(false);
+        return;
+      }
+      setIsHydrating(true);
       void apiRequest<{
         workspaceId: string;
         workspace: ApiWorkspace;
@@ -456,20 +658,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }>("/api/bootstrap")
         .then((data) => {
           if (!active) return;
+          const mappedProjects = data.projects.map(fromApiProject);
+          const mappedTasks = data.tasks.map(fromApiTask);
           setWorkspaceId(data.workspaceId);
           setWorkspaces([
             { ...data.workspace, initials: data.workspace.name.slice(0, 2).toUpperCase() },
           ]);
           setTeamUsers([fromApiUser(data.user)]);
-          setProjects(data.projects.map(fromApiProject));
-          setTasks(data.tasks.map(fromApiTask));
+          setProjects(mappedProjects);
+          setTasks(mappedTasks);
           setCommitments(data.commitments.map(fromApiCommitment));
           setAssumptions(data.assumptions.map(fromApiAssumption));
           setDecisions(data.decisions.map(fromApiDecision));
           setOffline(false);
           void loadNotificationsAndPrefs(data.user.id);
+          void hydrateOptionalTables(
+            data.workspaceId,
+            mappedTasks.map((t) => t.id),
+            mappedProjects.map((p) => p.id),
+          );
         })
-        .catch(() => active && setOffline(true));
+        .catch(() => active && setOffline(true))
+        .finally(() => {
+          if (active) setIsHydrating(false);
+        });
     };
 
     loadWorkspace();
@@ -538,20 +750,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const logActivity = useCallback(
     (action: string, target: string, projectId: string | null, taskId: string | null) => {
+      const id = nextId("a");
+      const actorId = teamUsers[0]?.id ?? "";
+      const createdAt = new Date().toISOString();
       setActivities((prev) => [
         {
-          id: nextId("a"),
-          actorId: teamUsers[0]?.id ?? "",
+          id,
+          actorId,
           action,
           target,
           projectId,
           taskId,
-          createdAt: new Date().toISOString(),
+          createdAt,
         },
         ...prev,
       ]);
+      if (supabase && workspaceId) {
+        void supabase
+          .from("activities")
+          .insert({
+            id,
+            workspace_id: workspaceId,
+            actor_id: actorId || null,
+            action,
+            target,
+            project_id: projectId,
+            task_id: taskId,
+          })
+          .then(({ error }) => {
+            if (error) {
+              // Best-effort activity logging; ignore if optional table is missing.
+            }
+          });
+      }
     },
-    [teamUsers],
+    [teamUsers, workspaceId],
   );
 
   const patchTask = useCallback(
@@ -563,35 +796,57 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ),
       );
       if (hasApiSession()) {
-        void apiRequest(`/api/tasks/${id}`, {
-          method: "PATCH",
-          body: JSON.stringify(patch),
-        })
-          .then(async () => {
-            if (!previous) return;
-            const nextAssignee =
-              patch.assigneeId === undefined ? previous.assigneeId : patch.assigneeId;
-            const nextStatus = patch.status ?? previous.status;
-            const assigneeChanged =
-              patch.assigneeId !== undefined && patch.assigneeId !== previous.assigneeId;
-            const statusChanged = patch.status !== undefined && patch.status !== previous.status;
-            if (!nextAssignee || (!assigneeChanged && !statusChanged)) return;
-            const accessToken = await getAccessToken();
-            if (!accessToken) return;
-            const projectName = projectsRef.current.find((p) => p.id === previous.projectId)?.name;
-            void sendTaskNotificationEmailFn({
-              data: {
-                accessToken,
-                type: assigneeChanged ? "task_assigned" : "task_updated",
-                assigneeId: nextAssignee,
-                taskTitle: patch.title ?? previous.title,
-                status: nextStatus,
-                projectName,
-                appUrl: window.location.origin,
-              },
-            }).catch(() => {});
+        const dbPatch: Record<string, unknown> = {};
+        if (patch.projectId !== undefined) dbPatch["projectId"] = patch.projectId;
+        if (patch.title !== undefined) dbPatch["title"] = patch.title;
+        if (patch.description !== undefined) dbPatch["description"] = patch.description;
+        if (patch.status !== undefined) dbPatch["status"] = patch.status;
+        if (patch.priority !== undefined) dbPatch["priority"] = patch.priority;
+        if (patch.assigneeId !== undefined) dbPatch["assigneeId"] = patch.assigneeId;
+        if (patch.startDate !== undefined) dbPatch["startDate"] = patch.startDate;
+        if (patch.dueDate !== undefined) dbPatch["dueDate"] = patch.dueDate;
+        if (patch.estimateHours !== undefined) dbPatch["estimateHours"] = patch.estimateHours;
+        if (patch.labels !== undefined) dbPatch["labels"] = patch.labels;
+        if (patch.recurrence !== undefined) dbPatch["recurrence"] = patch.recurrence;
+        if (patch.parentTaskId !== undefined) dbPatch["parentTaskId"] = patch.parentTaskId;
+
+        if (Object.keys(dbPatch).length > 0) {
+          void apiRequest(`/api/tasks/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify(dbPatch),
           })
-          .catch(() => setOffline(true));
+            .then(async () => {
+              if (!previous) return;
+              const nextAssignee =
+                patch.assigneeId === undefined ? previous.assigneeId : patch.assigneeId;
+              const nextStatus = patch.status ?? previous.status;
+              const assigneeChanged =
+                patch.assigneeId !== undefined && patch.assigneeId !== previous.assigneeId;
+              const statusChanged = patch.status !== undefined && patch.status !== previous.status;
+              if (!nextAssignee || (!assigneeChanged && !statusChanged)) return;
+              const accessToken = await getAccessToken();
+              if (!accessToken) return;
+              const projectName = projectsRef.current.find(
+                (p) => p.id === previous.projectId,
+              )?.name;
+              void sendTaskNotificationEmailFn({
+                data: {
+                  accessToken,
+                  type: assigneeChanged ? "task_assigned" : "task_updated",
+                  assigneeId: nextAssignee,
+                  taskTitle: patch.title ?? previous.title,
+                  status: nextStatus,
+                  projectName,
+                  appUrl: window.location.origin,
+                },
+              }).catch(() => {});
+            })
+            .catch((err: unknown) => {
+              toast.error("Failed to update task", {
+                description: err instanceof Error ? err.message : "Please try again.",
+              });
+            });
+        }
       }
       touch();
     },
@@ -652,7 +907,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
             status: task.status,
             priority: task.priority,
             assigneeId: task.assigneeId,
+            startDate: task.startDate,
             dueDate: task.dueDate,
+            estimateHours: task.estimateHours,
+            labels: task.labels,
+            recurrence: task.recurrence,
           }),
         })
           .then(async () => {
@@ -671,7 +930,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
               },
             }).catch(() => {});
           })
-          .catch(() => setOffline(true));
+          .catch((err: unknown) => {
+            toast.error("Failed to create task", {
+              description: err instanceof Error ? err.message : "Please try again.",
+            });
+          });
       }
       logActivity("created task", task.title, task.projectId, task.id);
       touch();
@@ -746,6 +1009,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const addComment = useCallback(
     (taskId: string, body: string) => {
+      const commentId = nextId("c");
+      const authorId = teamUsers[0]?.id ?? "";
+      const createdAt = new Date().toISOString();
       setTasks((prev) =>
         prev.map((t) =>
           t.id === taskId
@@ -754,17 +1020,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 comments: [
                   ...t.comments,
                   {
-                    id: nextId("c"),
-                    authorId: teamUsers[0]?.id ?? "",
+                    id: commentId,
+                    authorId,
                     body,
-                    createdAt: new Date().toISOString(),
+                    createdAt,
                   },
                 ],
-                updatedAt: new Date().toISOString(),
+                updatedAt: createdAt,
               }
             : t,
         ),
       );
+      if (supabase && authorId) {
+        void supabase
+          .from("task_comments")
+          .insert({
+            id: commentId,
+            task_id: taskId,
+            author_id: authorId,
+            body,
+          })
+          .then(({ error }) => {
+            if (error) {
+              toast.error("Failed to save comment", { description: error.message });
+            }
+          });
+      }
       touch();
     },
     [teamUsers, touch],
@@ -777,6 +1058,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
           t.id === taskId ? { ...t, comments: t.comments.filter((c) => c.id !== commentId) } : t,
         ),
       );
+      if (supabase) {
+        void supabase
+          .from("task_comments")
+          .delete()
+          .eq("id", commentId)
+          .then(({ error }) => {
+            if (error) {
+              toast.error("Failed to delete comment", { description: error.message });
+            }
+          });
+      }
       touch();
     },
     [touch],
@@ -784,6 +1076,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const toggleSubtask = useCallback(
     (taskId: string, subtaskId: string) => {
+      const current = tasksRef.current
+        .find((t) => t.id === taskId)
+        ?.subtasks.find((s) => s.id === subtaskId);
+      const nextDone = current ? !current.done : true;
       setTasks((prev) =>
         prev.map((t) =>
           t.id === taskId
@@ -795,6 +1091,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
             : t,
         ),
       );
+      if (supabase) {
+        void supabase
+          .from("task_subtasks")
+          .update({ done: nextDone })
+          .eq("id", subtaskId)
+          .then(({ error }) => {
+            if (error) {
+              toast.error("Failed to update subtask", { description: error.message });
+            }
+          });
+      }
       touch();
     },
     [touch],
@@ -802,13 +1109,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const addSubtask = useCallback(
     (taskId: string, title: string) => {
+      const subtaskId = nextId("s");
+      const position = tasksRef.current.find((t) => t.id === taskId)?.subtasks.length ?? 0;
       setTasks((prev) =>
         prev.map((t) =>
           t.id === taskId
-            ? { ...t, subtasks: [...t.subtasks, { id: nextId("s"), title, done: false }] }
+            ? { ...t, subtasks: [...t.subtasks, { id: subtaskId, title, done: false }] }
             : t,
         ),
       );
+      if (supabase) {
+        void supabase
+          .from("task_subtasks")
+          .insert({
+            id: subtaskId,
+            task_id: taskId,
+            title,
+            done: false,
+            position,
+          })
+          .then(({ error }) => {
+            if (error) {
+              toast.error("Failed to add subtask", { description: error.message });
+            }
+          });
+      }
       touch();
     },
     [touch],
@@ -821,6 +1146,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
           t.id === taskId ? { ...t, subtasks: t.subtasks.filter((s) => s.id !== subtaskId) } : t,
         ),
       );
+      if (supabase) {
+        void supabase
+          .from("task_subtasks")
+          .delete()
+          .eq("id", subtaskId)
+          .then(({ error }) => {
+            if (error) {
+              toast.error("Failed to remove subtask", { description: error.message });
+            }
+          });
+      }
       touch();
     },
     [touch],
@@ -838,17 +1174,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const isNew = !projectsRef.current.some((project) => project.id === id);
         const path = isNew ? "/api/projects" : `/api/projects/${id}`;
         const method = isNew ? "POST" : "PATCH";
+        const body: Record<string, unknown> = { id };
+        if (patch.name !== undefined) body["name"] = patch.name;
+        if (patch.key !== undefined) body["key"] = patch.key;
+        if (patch.description !== undefined) body["description"] = patch.description;
+        if (patch.status !== undefined) body["status"] = patch.status;
+        if (patch.health !== undefined) body["health"] = patch.health;
+        if (patch.ownerId !== undefined) body["ownerId"] = patch.ownerId || null;
+        if (patch.startDate !== undefined) body["startDate"] = patch.startDate || null;
+        if (patch.dueDate !== undefined) body["dueDate"] = patch.dueDate || null;
         void apiRequest(path, {
           method,
-          body: JSON.stringify({
-            id,
-            name: patch.name,
-            key: patch.key,
-            description: patch.description,
-            status: patch.status,
-            health: patch.health,
-          }),
-        }).catch(() => setOffline(true));
+          body: JSON.stringify(body),
+        }).catch((err: unknown) => {
+          toast.error("Failed to save project", {
+            description: err instanceof Error ? err.message : "Please try again.",
+          });
+        });
       }
       touch();
     },
@@ -872,6 +1214,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (supabase) {
       void supabase.from("notifications").update({ is_read: true }).eq("id", id);
     }
+  }, []);
+  const toggleRead = useCallback((id: string) => {
+    setNotifications((prev) => {
+      const target = prev.find((n) => n.id === id);
+      const nextRead = target ? !target.read : true;
+      if (supabase) {
+        void supabase
+          .from("notifications")
+          .update({ is_read: nextRead })
+          .eq("id", id)
+          .then(({ error }) => {
+            if (error) {
+              toast.error("Failed to update notification", { description: error.message });
+            }
+          });
+      }
+      return prev.map((n) => (n.id === id ? { ...n, read: nextRead } : n));
+    });
   }, []);
   const markAllRead = useCallback(() => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
@@ -906,23 +1266,62 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [teamUsers],
   );
   const addView = useCallback(
-    (name: string, filters: SavedView["filters"]) =>
-      setSavedViews((prev) => [...prev, { id: nextId("v"), name, filters }]),
-    [],
+    (name: string, filters: SavedView["filters"]) => {
+      const id = nextId("v");
+      setSavedViews((prev) => [...prev, { id, name, filters }]);
+      const userId = teamUsers[0]?.id;
+      if (supabase && workspaceId && userId) {
+        void supabase
+          .from("saved_views")
+          .insert({
+            id,
+            workspace_id: workspaceId,
+            user_id: userId,
+            name,
+            filters,
+          })
+          .then(({ error }) => {
+            if (error) {
+              toast.error("Failed to save view", { description: error.message });
+            }
+          });
+      }
+    },
+    [teamUsers, workspaceId],
   );
-  const renameView = useCallback(
-    (id: string, name: string) =>
-      setSavedViews((prev) => prev.map((v) => (v.id === id ? { ...v, name } : v))),
-    [],
-  );
-  const removeView = useCallback(
-    (id: string) => setSavedViews((prev) => prev.filter((v) => v.id !== id)),
-    [],
-  );
+  const renameView = useCallback((id: string, name: string) => {
+    setSavedViews((prev) => prev.map((v) => (v.id === id ? { ...v, name } : v)));
+    if (supabase) {
+      void supabase
+        .from("saved_views")
+        .update({ name })
+        .eq("id", id)
+        .then(({ error }) => {
+          if (error) {
+            toast.error("Failed to rename view", { description: error.message });
+          }
+        });
+    }
+  }, []);
+  const removeView = useCallback((id: string) => {
+    setSavedViews((prev) => prev.filter((v) => v.id !== id));
+    if (supabase) {
+      void supabase
+        .from("saved_views")
+        .delete()
+        .eq("id", id)
+        .then(({ error }) => {
+          if (error) {
+            toast.error("Failed to delete view", { description: error.message });
+          }
+        });
+    }
+  }, []);
   const addMember = useCallback(
     (name: string, email: string, role: User["role"], title?: string) => {
       const colors = ["#F59E0B", "#3B82F6", "#10B981", "#8B5CF6", "#EC4899", "#6366F1"];
-      const fallbackName = email.split("@")[0] ?? "User";
+      const normalizedEmail = email.trim();
+      const fallbackName = normalizedEmail.split("@")[0] ?? "User";
       const displayName = name.trim() || fallbackName;
       const initials =
         displayName
@@ -934,7 +1333,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const newUser: User = {
         id: nextId("u"),
         name: displayName,
-        email: email.trim(),
+        email: normalizedEmail,
         initials,
         role: role || "Member",
         title: title?.trim() || "Team Member",
@@ -943,10 +1342,52 @@ export function AppProvider({ children }: { children: ReactNode }) {
         color: colors[Math.floor(Math.random() * colors.length)] ?? "#F59E0B",
       };
       setTeamUsers((prev) => [...prev, newUser]);
+
+      const inviterId = teamUsers[0]?.id;
+      const workspaceName = workspaces.find((w) => w.id === workspaceId)?.name;
+      if (supabase && workspaceId && inviterId && normalizedEmail) {
+        void supabase
+          .from("workspace_invitations")
+          .insert({
+            workspace_id: workspaceId,
+            email: normalizedEmail.toLowerCase(),
+            role: newUser.role,
+            invited_by: inviterId,
+          })
+          .select("token")
+          .single()
+          .then(async ({ data: inviteRow, error }) => {
+            if (error) {
+              toast.error("Failed to create invitation", { description: error.message });
+              return;
+            }
+            toast.success(`Invitation created for ${normalizedEmail}`);
+            const accessToken = await getAccessToken();
+            if (!accessToken) return;
+            void sendProjectInviteEmailFn({
+              data: {
+                accessToken,
+                recipientEmail: normalizedEmail,
+                recipientName: displayName,
+                workspaceName,
+                role: newUser.role,
+                inviteToken: inviteRow?.token,
+                appUrl: window.location.origin,
+              },
+            })
+              .then((res) => {
+                if (res.status === "sent") {
+                  toast.success(`Invite email sent to ${normalizedEmail}`);
+                }
+              })
+              .catch(() => {});
+          });
+      }
+
       touch();
       return newUser;
     },
-    [touch],
+    [teamUsers, touch, workspaceId, workspaces],
   );
   const removeMember = useCallback(
     (id: string) => setTeamUsers((prev) => prev.filter((u) => u.id !== id)),
@@ -995,6 +1436,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       theme,
       setTheme: setThemeState,
       sync,
+      isHydrating,
       offline,
       setOffline,
       createTask,
@@ -1011,6 +1453,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateProject,
       deleteProject,
       markRead,
+      toggleRead,
       markAllRead,
       addView,
       renameView,
@@ -1045,6 +1488,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     decisions,
     theme,
     sync,
+    isHydrating,
     offline,
     openTaskId,
     newTaskOpen,
@@ -1065,6 +1509,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     updateProject,
     deleteProject,
     markRead,
+    toggleRead,
     markAllRead,
     addView,
     renameView,

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpDown,
   Calendar,
@@ -66,6 +66,14 @@ export function TasksView() {
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
   const [activeTab, setActiveTab] = useState<string>("all");
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const taskId = new URLSearchParams(window.location.search).get("task");
+    if (taskId) {
+      openTask(taskId);
+    }
+  }, [openTask]);
 
   // Filter tasks based on search, project, assignee, priority, active tab
   const filteredTasks = useMemo(() => {
