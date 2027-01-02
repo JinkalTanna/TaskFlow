@@ -1,6 +1,6 @@
 export type EmailDeliveryResult = {
   status: "sent" | "skipped" | "failed";
-  provider: "resend";
+  provider: "resend" | "smtp";
   providerId?: string;
   errorMessage?: string;
 };
@@ -16,12 +16,60 @@ export function getEmailProviderConfig() {
       : "http://localhost:8080")
   ).replace(/\/+$/, "");
 
+  // SMTP (a Gmail app password works) reaches any recipient; it wins over Resend.
+  const smtpUser = process.env["SMTP_USER"]?.trim();
+  // Google shows app passwords in groups of four; the spaces are not part of them.
+  const smtpPass = process.env["SMTP_PASS"]?.replace(/\s+/g, "");
+  const smtp =
+    smtpUser && smtpPass
+      ? {
+          host: process.env["SMTP_HOST"]?.trim() || "smtp.gmail.com",
+          port: Number(process.env["SMTP_PORT"]) || 465,
+          user: smtpUser,
+          pass: smtpPass,
+        }
+      : null;
+
   return {
     apiKey,
     from,
     appUrl,
-    configured: Boolean(apiKey && from),
+    smtp,
+    configured: Boolean(smtp || (apiKey && from)),
   };
+}
+
+type Smtp = NonNullable<ReturnType<typeof getEmailProviderConfig>["smtp"]>;
+
+async function sendOverSmtp(
+  smtp: Smtp,
+  input: { to: string; subject: string; html: string; text: string },
+): Promise<EmailDeliveryResult> {
+  try {
+    const { createTransport } = await import("nodemailer");
+    const transport = createTransport({
+      host: smtp.host,
+      port: smtp.port,
+      secure: smtp.port === 465,
+      auth: { user: smtp.user, pass: smtp.pass },
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 10_000,
+    });
+    const info = await transport.sendMail({
+      from: { name: "TaskFlow", address: smtp.user },
+      // An object, so the address is never parsed as a list of recipients.
+      to: { name: "", address: input.to },
+      subject: input.subject.replace(/[\r\n]+/g, " "),
+      html: input.html,
+      text: input.text,
+    });
+    return { status: "sent", provider: "smtp", providerId: info.messageId };
+  } catch (error) {
+    // Workspace members can read the log, so the details stay on the server.
+    console.error("SMTP send failed:", error);
+    return { status: "failed", provider: "smtp", errorMessage: "The email could not be sent." };
+  }
 }
 
 export async function sendTransactionalEmail(input: {
@@ -30,7 +78,8 @@ export async function sendTransactionalEmail(input: {
   html: string;
   text: string;
 }): Promise<EmailDeliveryResult> {
-  const { apiKey, from } = getEmailProviderConfig();
+  const { apiKey, from, smtp } = getEmailProviderConfig();
+  if (smtp) return sendOverSmtp(smtp, input);
 
   if (!apiKey || !from) {
     return {

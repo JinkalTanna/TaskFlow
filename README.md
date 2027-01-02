@@ -114,6 +114,7 @@ Set these environment variables in the Vercel project, then deploy:
 | ------------------------------- | ------------------------------------------------------ |
 | `VITE_SUPABASE_URL`             | Supabase project URL                                   |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Publishable (anon) key                                 |
+| `SMTP_USER`, `SMTP_PASS`        | Gmail address and app password; used first when set    |
 | `RESEND_API_KEY`                | Sends welcome, invitation, task and test emails        |
 | `EMAIL_FROM`                    | Sender address, on a domain verified in Resend         |
 | `APP_URL`                       | Base URL for email links (defaults to the Vercel host) |
