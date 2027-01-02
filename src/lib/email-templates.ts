@@ -206,3 +206,48 @@ export function testEmail(input: { recipientName: string; appUrl: string }): Ren
     }),
   };
 }
+
+export function loginEmail(input: { name: string; when: string; appUrl: string }): RenderedEmail {
+  const name = input.name.trim() || "there";
+  const url = `${input.appUrl.replace(/\/$/, "")}/profile`;
+  return {
+    subject: "New sign-in to TaskFlow",
+    text: `Hi ${name},\n\nYour TaskFlow account was signed in to on ${input.when}.\n\nIf this was not you, change your password: ${url}\n`,
+    html: layout({
+      preview: "Your TaskFlow account was just signed in to.",
+      heading: "New sign-in to your account",
+      bodyHtml: `
+        <p style="margin:0;">Hi ${escapeHtml(name)}, your TaskFlow account was signed in to on <strong>${escapeHtml(input.when)}</strong>.</p>
+        <p style="margin:12px 0 0;">If this was not you, change your password.</p>
+      `,
+      ctaLabel: "Review account",
+      ctaUrl: url,
+    }),
+  };
+}
+
+export function commentEmail(input: {
+  recipientName: string;
+  authorName: string;
+  taskTitle: string;
+  comment: string;
+  taskId: string;
+  appUrl: string;
+}): RenderedEmail {
+  const { recipientName, authorName, taskTitle, comment } = input;
+  const url = `${input.appUrl.replace(/\/$/, "")}/tasks?task=${encodeURIComponent(input.taskId)}`;
+  return {
+    subject: `${authorName} commented on ${taskTitle}`,
+    text: `Hi ${recipientName},\n\n${authorName} commented on "${taskTitle}":\n\n${comment}\n\nOpen TaskFlow: ${url}\n`,
+    html: layout({
+      preview: `${authorName} commented on ${taskTitle}.`,
+      heading: "New comment on a task",
+      bodyHtml: `
+        <p style="margin:0;">Hi ${escapeHtml(recipientName)}, <strong>${escapeHtml(authorName)}</strong> commented on <strong>${escapeHtml(taskTitle)}</strong>:</p>
+        <p style="margin:12px 0 0;white-space:pre-wrap;">${escapeHtml(comment)}</p>
+      `,
+      ctaLabel: "Open task",
+      ctaUrl: url,
+    }),
+  };
+}

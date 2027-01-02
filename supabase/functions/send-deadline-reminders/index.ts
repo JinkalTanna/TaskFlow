@@ -1,11 +1,12 @@
 // Supabase Edge Function: send-deadline-reminders
 // Triggered hourly by Supabase Cron (pg_cron + pg_net).
 // Finds incomplete tasks due today ("due_today") or tomorrow ("due_24h"), deduplicates via
-// public.task_reminder_logs, creates in-app notifications and emails the assignee via Resend.
-// Secrets: CRON_SECRET, RESEND_API_KEY, EMAIL_FROM, APP_URL
+// public.task_reminder_logs, creates in-app notifications and emails the assignee (SMTP when set, else Resend).
+// Secrets: CRON_SECRET, APP_URL, and SMTP_USER + SMTP_PASS or RESEND_API_KEY + EMAIL_FROM
 // (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase).
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { createTransport } from "npm:nodemailer@11.4.1";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -128,7 +129,34 @@ Deno.serve(async (req) => {
   let skipped = 0;
   let failed = 0;
 
+  const smtpUser = (Deno.env.get("SMTP_USER") ?? "").trim();
+  const smtpPass = (Deno.env.get("SMTP_PASS") ?? "").replace(/\s+/g, "");
+  const smtpPort = Number(Deno.env.get("SMTP_PORT")) || 465;
+  // Ports 25 and 587 are blocked for Edge Functions; 465 is open.
+  const transport =
+    smtpUser && smtpPass
+      ? createTransport({
+          host: (Deno.env.get("SMTP_HOST") ?? "").trim() || "smtp.gmail.com",
+          port: smtpPort,
+          secure: smtpPort === 465,
+          auth: { user: smtpUser, pass: smtpPass },
+          connectionTimeout: 10_000,
+          greetingTimeout: 10_000,
+          socketTimeout: 10_000,
+        })
+      : null;
+
+  // Shares the daily app-email budget (see claim_email) so sign-in codes are never starved.
+  const { count: usedToday } = await admin
+    .from("email_sends")
+    .select("id", { count: "exact", head: true })
+    .gt("created_at", new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString());
+  const budget = Math.max(0, Math.min(50, 300 - (usedToday ?? 0)));
+  let attempts = 0;
+
   for (const task of tasks ?? []) {
+    // Stop before claiming a slot, so the next hourly run picks the rest up.
+    if (attempts >= budget) break;
     const reminderType = task.due_date === today ? "due_today" : "due_24h";
     const slot = { task_id: task.id, reminder_type: reminderType, target_date: task.due_date };
 
@@ -181,7 +209,7 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (prefsError) throw new Error(prefsError.message);
 
-      if (prefs?.deadline_reminder_emails === false || !resendKey || !from) {
+      if (prefs?.deadline_reminder_emails === false || !(transport || (resendKey && from))) {
         skipped++;
         continue;
       }
@@ -212,7 +240,26 @@ Deno.serve(async (req) => {
         dueDate: task.due_date,
         taskLink: `${appUrl}/tasks?task=${task.id}`,
       });
-      const result = await sendWithRetry(resendKey, { from, to: [recipient], ...rendered });
+      attempts++;
+      await admin.from("email_sends").insert({});
+      let result: { ok: true; id: string | null } | { ok: false; error: string };
+      if (transport) {
+        try {
+          const info = await transport.sendMail({
+            from: { name: "TaskFlow", address: smtpUser },
+            to: { name: "", address: recipient },
+            subject: rendered.subject.replace(/[\r\n]+/g, " "),
+            html: rendered.html,
+            text: rendered.text,
+          });
+          result = { ok: true, id: info.messageId ?? null };
+        } catch (error) {
+          console.error("SMTP send failed:", error);
+          result = { ok: false, error: "The email could not be sent." };
+        }
+      } else {
+        result = await sendWithRetry(resendKey, { from, to: [recipient], ...rendered });
+      }
 
       const { error: eventError } = await admin.from("email_events").insert({
         workspace_id: task.workspace_id,
@@ -220,7 +267,7 @@ Deno.serve(async (req) => {
         kind: "deadline_reminder",
         subject: rendered.subject,
         status: result.ok ? "sent" : "failed",
-        provider: "resend",
+        provider: transport ? "smtp" : "resend",
         provider_id: result.ok ? result.id : null,
         error_message: result.ok ? null : result.error,
       });
@@ -236,5 +283,6 @@ Deno.serve(async (req) => {
     }
   }
 
+  transport?.close();
   return json({ ok: true, checked: (tasks ?? []).length, sent, skipped, failed });
 });

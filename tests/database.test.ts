@@ -86,7 +86,8 @@ describe("access rules", () => {
   beforeAll(async () => {
     db = await createDatabase();
     for (const file of files) await db.exec(sql(file));
-    await db.exec(sql(HARDENING)); // must be safe to run twice
+    // The hardening file and everything after it must be safe to run twice.
+    for (const file of files.filter((f) => f >= HARDENING)) await db.exec(sql(file));
 
     for (const who of ["owner", "viewer", "admin"] as const) await addUser(db, who);
     await addUser(db, "outsider", "x".repeat(300)); // a very long name must not block signup
@@ -227,6 +228,20 @@ describe("access rules", () => {
     expect(await denied(db, "outsider", upload, [`${W}/evil.txt`])).toBe(true);
   });
 
+  it("limits app emails per user and sends a keyed email once", async () => {
+    const claim = async (who: Who, key: string | null) =>
+      (await as(db, who, "select claim_email($1) as ok", [key])).rows[0]!["ok"];
+
+    expect(await claim("owner", "login:1")).toBe(true);
+    expect(await claim("owner", "login:1")).toBe(false);
+    // Keys belong to the caller, so one user cannot block another's email.
+    expect(await claim("viewer", "login:1")).toBe(true);
+    for (let i = 0; i < 49; i++) expect(await claim("owner", null)).toBe(true);
+    expect(await claim("owner", null)).toBe(false);
+    expect(await denied(db, "owner", "delete from email_sends")).toBe(true);
+    expect(await denied(db, "owner", "select * from email_sends")).toBe(true);
+  });
+
   it("frees open tasks when someone leaves", async () => {
     await as(db, "owner", "update tasks set status='todo', assignee_id=$1", [ids.admin]);
     await as(db, "admin", "delete from workspace_members where user_id=$1 and workspace_id=$2", [
@@ -241,7 +256,7 @@ describe("access rules", () => {
 describe("applying the hardening to an existing database", () => {
   it("revokes pending Owner invitations and refuses to accept one", async () => {
     const db = await createDatabase();
-    for (const file of files.filter((f) => f !== HARDENING)) await db.exec(sql(file));
+    for (const file of files.filter((f) => f < HARDENING)) await db.exec(sql(file));
     await addUser(db, "owner");
     await addUser(db, "viewer");
     const W = await workspaceOf(db, "owner");
@@ -249,7 +264,7 @@ describe("applying the hardening to an existing database", () => {
       "insert into workspace_invitations (workspace_id,email,role,invited_by,token) values ($1,'viewer@example.test','Owner',$2,$3)";
     await db.query(invite, [W, ids.owner, "old-owner-invite"]);
 
-    await db.exec(sql(HARDENING));
+    for (const file of files.filter((f) => f >= HARDENING)) await db.exec(sql(file));
 
     const old = await db.query<{ status: string }>("select status from workspace_invitations");
     expect(old.rows[0]!.status).toBe("revoked");

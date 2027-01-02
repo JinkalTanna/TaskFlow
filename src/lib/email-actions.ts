@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
+  commentEmail,
+  loginEmail,
   projectInviteEmail,
   taskAssignedEmail,
   taskUpdatedEmail,
@@ -97,6 +99,8 @@ async function logEmailEvent(
     recipient: string;
     kind:
       | "welcome"
+      | "login"
+      | "comment"
       | "task_assigned"
       | "task_reassigned"
       | "task_updated"
@@ -120,6 +124,23 @@ async function logEmailEvent(
   if (error) console.error("Could not log email event:", error.message);
 }
 
+/**
+ * Reserves one email against the daily limits; a key also makes it send only once.
+ * `ifUnavailable` applies while the migration that adds claim_email is not there yet.
+ */
+async function claimEmail(
+  client: SupabaseClient,
+  key: string | null,
+  ifUnavailable: boolean,
+): Promise<boolean> {
+  const { data, error } = await client.rpc("claim_email", { p_key: key });
+  if (error) {
+    console.error("claim_email failed:", error.message);
+    return ifUnavailable && ["PGRST202", "42883"].includes(error.code);
+  }
+  return data === true;
+}
+
 const accessToken = z.string().min(10);
 
 const tokenSchema = z.object({ accessToken });
@@ -140,9 +161,9 @@ export const getEmailStatusFn = createServerFn({ method: "GET" }).handler(async 
   const config = getEmailProviderConfig();
   return {
     configured: config.configured,
-    provider: "resend" as const,
-    apiKeyConfigured: Boolean(config.apiKey),
-    fromConfigured: Boolean(config.from),
+    provider: config.smtp ? "smtp" : "resend",
+    apiKeyConfigured: Boolean(config.smtp || config.apiKey),
+    fromConfigured: Boolean(config.smtp || config.from),
   };
 });
 
@@ -158,6 +179,7 @@ export const sendTestEmailFn = createServerFn({ method: "POST" })
     const recipientName =
       (await profileName(client, user.id)) ?? recipient.split("@")[0] ?? "there";
     const rendered = testEmail({ recipientName, appUrl: getEmailProviderConfig().appUrl });
+    if (!(await claimEmail(client, null, true))) return rateLimited();
     const result = await sendTransactionalEmail({ to: recipient, ...rendered });
 
     await logEmailEvent(client, {
@@ -194,6 +216,7 @@ export const sendWelcomeEmailFn = createServerFn({ method: "POST" })
 
     const name = (await profileName(client, user.id)) ?? recipient.split("@")[0] ?? "there";
     const rendered = welcomeEmail({ name, appUrl: getEmailProviderConfig().appUrl });
+    if (!(await claimEmail(client, null, true))) return rateLimited();
     const result = await sendTransactionalEmail({ to: recipient, ...rendered });
 
     if (result.status !== "skipped") {
@@ -275,6 +298,7 @@ export const sendTaskNotificationEmailFn = createServerFn({ method: "POST" })
       data.type === "task_assigned" || data.type === "task_reassigned"
         ? taskAssignedEmail({ ...details, reassigned: data.type === "task_reassigned" })
         : taskUpdatedEmail({ ...details, completed: data.type === "task_completed" });
+    if (!(await claimEmail(client, null, true))) return rateLimited();
 
     const result = await sendTransactionalEmail({ to: recipient, ...rendered });
 
@@ -324,6 +348,7 @@ export const sendProjectInviteEmailFn = createServerFn({ method: "POST" })
       role: invitation.role as string,
       acceptUrl: `${baseUrl}/invite/${encodeURIComponent(invitation.token as string)}`,
     });
+    if (!(await claimEmail(client, null, true))) return rateLimited();
 
     const result = await sendTransactionalEmail({ to: recipient, ...rendered });
 
@@ -336,4 +361,122 @@ export const sendProjectInviteEmailFn = createServerFn({ method: "POST" })
     });
 
     return result;
+  });
+
+/** "New sign-in" email: once per real sign-in, not on reloads or token refreshes. */
+export const sendLoginEmailFn = createServerFn({ method: "POST" })
+  .validator((data: unknown) => tokenSchema.parse(data))
+  .handler(async ({ data }) => {
+    const { getEmailProviderConfig, sendTransactionalEmail } = await import("@/lib/email.server");
+    const { client, user } = await authenticate(data.accessToken);
+    const recipient = user.email;
+    const signedInAt = user.last_sign_in_at ? Date.parse(user.last_sign_in_at) : NaN;
+    if (!recipient || !(Date.now() - signedInAt < 10 * MINUTE)) return skipped();
+    if (!getEmailProviderConfig().configured) return skipped();
+    if (!(await claimEmail(client, `login:${signedInAt}`, false))) return skipped();
+
+    const name = (await profileName(client, user.id)) ?? recipient.split("@")[0] ?? "there";
+    const when = `${new Date(signedInAt).toLocaleString("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Asia/Kolkata",
+    })} IST`;
+    const rendered = loginEmail({ name, when, appUrl: getEmailProviderConfig().appUrl });
+    const result = await sendTransactionalEmail({ to: recipient, ...rendered });
+
+    await logEmailEvent(client, {
+      workspaceId: await ownWorkspaceId(client, user.id),
+      recipient,
+      kind: "login",
+      subject: rendered.subject,
+      ...result,
+    });
+
+    return result;
+  });
+
+const commentSchema = z.object({ accessToken, commentId: z.string().uuid() });
+
+/** Emails the task's assignee and creator about a comment, never its author. */
+export const sendCommentEmailFn = createServerFn({ method: "POST" })
+  .validator((data: unknown) => commentSchema.parse(data))
+  .handler(async ({ data }) => {
+    const { getEmailProviderConfig, sendTransactionalEmail } = await import("@/lib/email.server");
+    const { client, user } = await authenticate(data.accessToken);
+
+    const { data: comment, error } = await client
+      .from("task_comments")
+      .select(
+        "id, body, author_id, created_at, tasks(id, workspace_id, title, assignee_id, created_by)",
+      )
+      .eq("id", data.commentId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (
+      !comment ||
+      comment.author_id !== user.id ||
+      Date.now() - Date.parse(comment.created_at as string) > 10 * MINUTE
+    ) {
+      return skipped();
+    }
+    const task = (Array.isArray(comment.tasks) ? comment.tasks[0] : comment.tasks) as
+      | {
+          id: string;
+          workspace_id: string;
+          title: string;
+          assignee_id: string | null;
+          created_by: string | null;
+        }
+      | null
+      | undefined;
+    if (!task) return skipped();
+
+    const others = [...new Set([task.assignee_id, task.created_by])].filter(
+      (id): id is string => Boolean(id) && id !== user.id,
+    );
+    if (!others.length || !getEmailProviderConfig().configured) return skipped();
+
+    // Only people who are still in the task's workspace.
+    const { data: members, error: memberError } = await client
+      .from("workspace_members")
+      .select("user_id")
+      .eq("workspace_id", task.workspace_id)
+      .in("user_id", others);
+    if (memberError) throw new Error(memberError.message);
+
+    const authorName = (await profileName(client, user.id)) ?? "A teammate";
+    for (const member of members) {
+      const recipientId = member.user_id as string;
+      const { data: wanted } = await client.rpc("wants_email", {
+        p_user: recipientId,
+        p_kind: "comment",
+      });
+      if (wanted === false) continue;
+      const { data: profile } = await client
+        .from("profiles")
+        .select("name, email")
+        .eq("id", recipientId)
+        .maybeSingle();
+      const recipient = (profile?.email as string | null | undefined)?.trim();
+      if (!recipient) continue;
+      if (!(await claimEmail(client, `comment:${comment.id}:${recipientId}`, false))) continue;
+
+      const rendered = commentEmail({
+        recipientName: (profile?.name as string | undefined) ?? "there",
+        authorName,
+        taskTitle: task.title,
+        comment: (comment.body as string).slice(0, 1000),
+        taskId: task.id,
+        appUrl: getEmailProviderConfig().appUrl,
+      });
+      const result = await sendTransactionalEmail({ to: recipient, ...rendered });
+      await logEmailEvent(client, {
+        workspaceId: task.workspace_id,
+        recipient,
+        kind: "comment",
+        subject: rendered.subject,
+        ...result,
+      });
+    }
+    return skipped();
   });

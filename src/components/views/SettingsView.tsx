@@ -45,6 +45,11 @@ const notificationToggles: {
     description: "Receive emails for status, priority or due date changes, and completions",
   },
   {
+    key: "commentEmails",
+    label: "Comment emails",
+    description: "When someone comments on a task you created or are assigned to",
+  },
+  {
     key: "inAppNotifications",
     label: "In-app notifications",
     description: "Show alerts in the notification bell and centre",
@@ -55,7 +60,7 @@ const notConfigured = "Email delivery isn't configured yet.";
 
 /** Hides server configuration names from provider errors. */
 const describeEmailError = (message?: string | null) =>
-  message && /RESEND_API_KEY|EMAIL_FROM/.test(message) ? notConfigured : message;
+  message && /RESEND_API_KEY|EMAIL_FROM|SMTP_/.test(message) ? notConfigured : message;
 
 function ThemeOption({
   theme,

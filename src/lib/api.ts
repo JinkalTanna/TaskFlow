@@ -18,18 +18,20 @@ import { requireSupabase, supabase } from "@/lib/supabase";
 
 const readableError = (message: string) =>
   /Invalid login credentials/i.test(message)
-    ? "Email or password is incorrect."
-    : /already registered/i.test(message)
-      ? "An account with this email already exists. Sign in instead."
-      : /token has expired|otp.*expired/i.test(message)
-        ? "That code has expired. Request a new 6-digit code and try again."
-        : /token is invalid|invalid.*otp|invalid token/i.test(message)
-          ? "Invalid 6-digit code. Please double-check your inbox and try again."
-          : /rate limit|too many requests|for security purposes/i.test(message)
-            ? "Too many requests. Please wait a minute before trying again."
-            : /signups not allowed/i.test(message)
-              ? "No account found for this email. Create an account first."
-              : message;
+    ? "Email or password is incorrect. If you signed up with Google, use Continue with Google, or choose Login with OTP."
+    : /error sending .*(email|link|otp)/i.test(message)
+      ? "We couldn't send the email. Wait a few minutes and try again, or use Continue with Google."
+      : /already registered/i.test(message)
+        ? "An account with this email already exists. Sign in instead."
+        : /token has expired|otp.*expired/i.test(message)
+          ? "That code has expired. Request a new 6-digit code and try again."
+          : /token is invalid|invalid.*otp|invalid token/i.test(message)
+            ? "Invalid 6-digit code. Please double-check your inbox and try again."
+            : /rate limit|too many requests|for security purposes/i.test(message)
+              ? "Too many requests. Please wait a minute before trying again."
+              : /signups not allowed/i.test(message)
+                ? "No account found for this email. Create an account first."
+                : message;
 
 // ---------------------------------------------------------------------------
 // Auth
@@ -452,6 +454,7 @@ export const preferenceColumns: Record<keyof NotificationPreferences, string> = 
   projectInvitationEmails: "project_invitation_emails",
   deadlineReminderEmails: "deadline_reminder_emails",
   taskUpdateEmails: "task_update_emails",
+  commentEmails: "comment_emails",
   inAppNotifications: "in_app_notifications",
 };
 

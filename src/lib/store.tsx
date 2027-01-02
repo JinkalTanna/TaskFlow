@@ -53,6 +53,8 @@ import {
   sendProjectInviteEmailFn,
   sendTaskNotificationEmailFn,
   sendWelcomeEmailFn,
+  sendLoginEmailFn,
+  sendCommentEmailFn,
 } from "@/lib/email-actions";
 import { requireSupabase, supabase } from "@/lib/supabase";
 
@@ -169,6 +171,7 @@ const defaultNotificationPreferences: NotificationPreferences = {
   projectInvitationEmails: true,
   deadlineReminderEmails: true,
   taskUpdateEmails: false,
+  commentEmails: true,
   inAppNotifications: true,
 };
 
@@ -623,7 +626,14 @@ function createActions(env: Env) {
           ...t,
           comments: t.comments.filter((c) => c.id !== comment.id),
         })),
-    );
+    ).then((saved) => {
+      if (saved) {
+        void sendEmail((accessToken) =>
+          sendCommentEmailFn({ data: { accessToken, commentId: comment.id } }),
+        );
+      }
+      return saved;
+    });
   }
 
   function deleteComment(taskId: string, commentId: string): Promise<boolean> {
@@ -1397,6 +1407,18 @@ function createActions(env: Env) {
   };
 }
 
+/** The server sends one per sign-in; this only avoids asking again on every reload. */
+function sendLoginEmailOnce(session: Session) {
+  const signIn = `${session.user.id}:${session.user.last_sign_in_at ?? ""}`;
+  try {
+    if (window.localStorage.getItem("taskflow.login-email") === signIn) return;
+    window.localStorage.setItem("taskflow.login-email", signIn);
+  } catch {
+    return;
+  }
+  void sendLoginEmailFn({ data: { accessToken: session.access_token } }).catch(() => {});
+}
+
 function sendWelcomeOnce(session: Session) {
   try {
     if (window.sessionStorage.getItem(WELCOME_KEY) === session.user.id) return;
@@ -1576,7 +1598,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           : next,
       );
       if (event === "SIGNED_IN" && session) {
-        window.setTimeout(() => sendWelcomeOnce(session), 0);
+        window.setTimeout(() => {
+          sendWelcomeOnce(session);
+          sendLoginEmailOnce(session);
+        }, 0);
       } else if (event === "SIGNED_OUT") {
         window.sessionStorage.removeItem(WELCOME_KEY);
       }

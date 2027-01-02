@@ -136,6 +136,7 @@ export interface NotificationPreferences {
   projectInvitationEmails: boolean;
   deadlineReminderEmails: boolean;
   taskUpdateEmails: boolean;
+  commentEmails: boolean;
   inAppNotifications: boolean;
 }
 
