@@ -4,10 +4,13 @@ import { ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, Lock } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { updatePassword } from "@/lib/api";
+import { signOutWithApi, updatePassword } from "@/lib/api";
+import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { newPasswordError } from "@/components/auth/validation";
 import { supabase } from "@/lib/supabase";
 
 export const Route = createFileRoute("/reset-password")({
+  head: () => ({ meta: [{ title: "Set a new password — TaskFlow" }] }),
   component: ResetPasswordPage,
 });
 
@@ -55,8 +58,9 @@ function ResetPasswordPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters");
+    const invalidPassword = newPasswordError(password);
+    if (invalidPassword) {
+      setError(invalidPassword);
       return;
     }
     if (password !== confirm) {
@@ -76,7 +80,7 @@ function ResetPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-sm space-y-6">
         <div className="flex justify-center">
           <div className="flex items-center gap-2">
@@ -143,6 +147,8 @@ function ResetPasswordPage() {
                         setError("");
                       }}
                       className="pl-9 pr-10"
+                      autoComplete="new-password"
+                      aria-describedby={error ? "reset-error" : undefined}
                     />
                     <button
                       type="button"
@@ -153,6 +159,7 @@ function ResetPasswordPage() {
                       {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </button>
                   </div>
+                  <PasswordStrength password={password} />
                 </div>
 
                 <div className="space-y-2">
@@ -160,6 +167,8 @@ function ResetPasswordPage() {
                   <Input
                     id="reset-confirm"
                     type="password"
+                    autoComplete="new-password"
+                    aria-describedby={error ? "reset-error" : undefined}
                     placeholder="Repeat your new password"
                     value={confirm}
                     onChange={(e) => {
@@ -169,7 +178,11 @@ function ResetPasswordPage() {
                   />
                 </div>
 
-                {error && <p className="text-xs text-danger">{error}</p>}
+                {error && (
+                  <p id="reset-error" role="alert" className="text-xs text-danger">
+                    {error}
+                  </p>
+                )}
 
                 <Button
                   type="submit"
@@ -189,18 +202,21 @@ function ResetPasswordPage() {
               </form>
 
               <div className="text-center">
-                <Link
-                  to="/login"
-                  className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+                <button
+                  type="button"
+                  onClick={() =>
+                    void signOutWithApi().then(() => navigate({ to: "/login", replace: true }))
+                  }
+                  className="inline-flex items-center justify-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
                 >
                   <ArrowLeft className="size-3.5" />
-                  Back to sign in
-                </Link>
+                  Cancel and sign out
+                </button>
               </div>
             </>
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }

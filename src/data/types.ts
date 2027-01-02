@@ -22,6 +22,8 @@ export interface Workspace {
   name: string;
   plan: string;
   initials: string;
+  /** The signed-in user's role in this workspace. */
+  role: MemberRole;
 }
 
 export interface Milestone {
@@ -66,10 +68,14 @@ export interface TaskFile {
   uploadedById: string;
   uploadedAt: string;
   projectId: string;
+  taskId?: string | null;
+  storagePath?: string;
 }
 
 export interface Task {
   id: string;
+  /** Database sequence number; `key` is the project key plus this number. */
+  number?: number;
   key: string;
   title: string;
   description: string;
@@ -133,34 +139,13 @@ export interface NotificationPreferences {
   inAppNotifications: boolean;
 }
 
+/** A pending invitation (visible to workspace admins). */
 export interface WorkspaceInvitation {
   id: string;
-  workspaceId: string;
   email: string;
   role: MemberRole;
   token: string;
-  status: "pending" | "accepted" | "revoked" | "expired";
   expiresAt: string;
-  createdAt: string;
-}
-
-export interface SavedView {
-  id: string;
-  name: string;
-  filters: {
-    status?: TaskStatus[];
-    priority?: TaskPriority[];
-    assigneeId?: string | "unassigned";
-    overdue?: boolean;
-    blocked?: boolean;
-  };
-}
-
-export interface TaskTemplate {
-  id: string;
-  name: string;
-  description: string;
-  tasks: { title: string; priority: TaskPriority; estimateHours: number }[];
 }
 
 export interface Commitment {

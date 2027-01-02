@@ -90,6 +90,7 @@
    ============================================================ */
 :root {
   --radius: 0.6rem;
+  color-scheme: light;
 
   /* Backgrounds */
   --background: #fffcf5; /* Warm Surface — near-cream */
@@ -105,11 +106,11 @@
   --foreground: #252321; /* Rich near-black */
 
   /* PRIMARY = Sunlit Amber */
-  --primary: #c27f00; /* Deep readable amber */
+  --primary: #8f5d00; /* Deep readable amber (4.5:1 on light surfaces) */
   --primary-foreground: #fffcf5;
 
   /* Brand Amber family */
-  --brand: #c27f00;
+  --brand: #8f5d00;
   --brand-foreground: #fffcf5;
   --brand-soft: #fef3d8; /* Very soft amber tint */
 
@@ -117,7 +118,7 @@
   --secondary: #f6f4ef;
   --secondary-foreground: #3a3530;
   --muted: #f0ede6;
-  --muted-foreground: #746f67;
+  --muted-foreground: #69645c;
   --accent: #f6f4ef;
   --accent-foreground: #252321;
 
@@ -138,7 +139,7 @@
   /* Borders & inputs */
   --border: #e8e1d6;
   --input: #e8e1d6;
-  --ring: #d99000; /* Amber focus ring */
+  --ring: #b27600; /* Amber focus ring */
 
   /* Charts — amber-led warm palette */
   --chart-1: #d99000; /* Primary Amber */
@@ -150,12 +151,12 @@
   /* Sidebar — slightly warmer than background */
   --sidebar: #fff9ed; /* Warm Cream */
   --sidebar-foreground: #3a3530;
-  --sidebar-primary: #c27f00;
+  --sidebar-primary: #8f5d00;
   --sidebar-primary-foreground: #fffcf5;
   --sidebar-accent: #fef3d8;
   --sidebar-accent-foreground: #3a3530;
   --sidebar-border: #e8e1d6;
-  --sidebar-ring: #d99000;
+  --sidebar-ring: #b27600;
 }
 
 /* ============================================================
@@ -164,6 +165,8 @@
    NOT plain black + orange
    ============================================================ */
 .dark {
+  color-scheme: dark;
+
   /* Backgrounds — warm dark browns, not cold greys */
   --background: #171512; /* Dark Background */
   --surface: #1d1a16; /* Slightly elevated */
@@ -190,7 +193,7 @@
   --secondary: #29261f;
   --secondary-foreground: #d6ccbc;
   --muted: #29261f;
-  --muted-foreground: #928880;
+  --muted-foreground: #9d958d;
   --accent: #2e2b22;
   --accent-foreground: #f5efe4;
 

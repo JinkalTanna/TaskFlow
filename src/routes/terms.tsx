@@ -3,6 +3,7 @@ import { ArrowLeft, FileText, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/terms")({
+  head: () => ({ meta: [{ title: "Terms of Service — TaskFlow" }] }),
   component: TermsPage,
 });
 

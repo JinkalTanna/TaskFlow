@@ -6,40 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { OtpVerificationCard } from "@/components/auth/OtpVerificationCard";
 import { sendRecoveryOtp, updatePassword, verifyRecoveryOtp } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { emailError, newPasswordError } from "@/components/auth/validation";
 
 export const Route = createFileRoute("/forgot-password")({
+  head: () => ({ meta: [{ title: "Forgot password — TaskFlow" }] }),
   component: ForgotPasswordPage,
 });
-
-function PasswordStrengthBar({ password }: { password: string }) {
-  const checks = [
-    password.length >= 8,
-    /[A-Z]/.test(password),
-    /[0-9]/.test(password),
-    /[^a-zA-Z0-9]/.test(password),
-  ];
-  const score = checks.filter(Boolean).length;
-  const colors = ["", "bg-danger", "bg-warning", "bg-brand/70", "bg-success"];
-  const labels = ["", "Weak", "Fair", "Good", "Strong"];
-  if (!password) return null;
-
-  return (
-    <div className="space-y-1">
-      <div className="flex gap-1">
-        {[1, 2, 3, 4].map((level) => (
-          <div
-            key={level}
-            className={cn("h-1 flex-1 rounded-full", level <= score ? colors[score] : "bg-muted")}
-          />
-        ))}
-      </div>
-      <p className="text-[11px] text-muted-foreground">
-        Strength: <strong className="text-foreground">{labels[score]}</strong>
-      </p>
-    </div>
-  );
-}
 
 function ForgotPasswordPage() {
   const navigate = useNavigate();
@@ -53,12 +26,9 @@ function ForgotPasswordPage() {
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) {
-      setError("Email is required");
-      return;
-    }
-    if (!/\S+@\S+\.\S+/.test(email)) {
-      setError("Enter a valid email address");
+    const invalidEmail = emailError(email);
+    if (invalidEmail) {
+      setError(invalidEmail);
       return;
     }
     setError("");
@@ -80,8 +50,9 @@ function ForgotPasswordPage() {
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters");
+    const invalidPassword = newPasswordError(password);
+    if (invalidPassword) {
+      setError(invalidPassword);
       return;
     }
     if (password !== confirm) {
@@ -93,7 +64,8 @@ function ForgotPasswordPage() {
     try {
       await updatePassword(password);
       setStep("done");
-      window.setTimeout(() => void navigate({ to: "/login" }), 1500);
+      // The recovery code already signed them in.
+      window.setTimeout(() => void navigate({ to: "/dashboard" }), 1500);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to reset password.");
     } finally {
@@ -102,7 +74,7 @@ function ForgotPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-sm space-y-6">
         <div className="flex justify-center">
           <div className="flex items-center gap-2">
@@ -138,9 +110,15 @@ function ForgotPasswordPage() {
                         setError("");
                       }}
                       className="pl-9"
+                      aria-invalid={!!error}
+                      aria-describedby={error ? "forgot-error" : undefined}
                     />
                   </div>
-                  {error && <p className="text-xs text-danger">{error}</p>}
+                  {error && (
+                    <p id="forgot-error" className="text-xs text-danger">
+                      {error}
+                    </p>
+                  )}
                 </div>
 
                 <Button type="submit" className="w-full font-semibold" size="lg" disabled={loading}>
@@ -202,6 +180,8 @@ function ForgotPasswordPage() {
                         setError("");
                       }}
                       className="pl-9 pr-10"
+                      autoComplete="new-password"
+                      aria-describedby={error ? "recovery-error" : undefined}
                     />
                     <button
                       type="button"
@@ -212,7 +192,7 @@ function ForgotPasswordPage() {
                       {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </button>
                   </div>
-                  <PasswordStrengthBar password={password} />
+                  <PasswordStrength password={password} />
                 </div>
 
                 <div className="space-y-2">
@@ -220,6 +200,8 @@ function ForgotPasswordPage() {
                   <Input
                     id="recovery-confirm"
                     type="password"
+                    autoComplete="new-password"
+                    aria-describedby={error ? "recovery-error" : undefined}
                     placeholder="Repeat new password"
                     value={confirm}
                     onChange={(e) => {
@@ -229,7 +211,11 @@ function ForgotPasswordPage() {
                   />
                 </div>
 
-                {error && <p className="text-xs text-danger">{error}</p>}
+                {error && (
+                  <p id="recovery-error" role="alert" className="text-xs text-danger">
+                    {error}
+                  </p>
+                )}
 
                 <Button type="submit" className="w-full font-semibold" size="lg" disabled={loading}>
                   {loading ? (
@@ -253,16 +239,16 @@ function ForgotPasswordPage() {
               <div className="space-y-1">
                 <h1 className="text-xl font-bold">Password reset!</h1>
                 <p className="text-sm text-muted-foreground">
-                  Your password has been updated. Redirecting to sign in…
+                  Your password has been updated. Redirecting you to your workspace…
                 </p>
               </div>
-              <Link to="/login" className="text-sm font-medium text-brand hover:underline">
-                Go to sign in
+              <Link to="/dashboard" className="text-sm font-medium text-brand hover:underline">
+                Go to dashboard
               </Link>
             </div>
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }

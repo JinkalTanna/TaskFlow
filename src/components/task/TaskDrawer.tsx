@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Calendar as CalendarIcon,
-  Check,
   CheckCircle2,
   Clock,
   Copy,
   FolderKanban,
+  Link2,
   MoreVertical,
   Plus,
   Send,
@@ -14,7 +14,7 @@ import {
   User as UserIcon,
   X,
 } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,21 +33,79 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { PriorityBadge, StatusBadge, UserAvatar } from "@/components/common/bits";
+import { ConfirmDialog, PriorityBadge, StatusBadge, UserAvatar } from "@/components/common/bits";
+import { LabelPicker } from "@/components/task/LabelPicker";
 import { useApp } from "@/lib/store";
-import { priorityOrder, statusOrder, formatDate, relativeTime } from "@/lib/format";
-import type { TaskPriority, TaskStatus } from "@/data/types";
+import { priorityOrder, statusOrder, relativeTime } from "@/lib/format";
+import type { Task, TaskPriority, TaskStatus } from "@/data/types";
 import { toast } from "sonner";
 
 export function TaskDrawer() {
+  const { openTaskId, openTask, tasks, isHydrating, loadError } = useApp();
+  const task = tasks.find((t) => t.id === openTaskId);
+  const missing = Boolean(openTaskId) && !task && !isHydrating && !loadError;
+
+  return (
+    <Sheet open={Boolean(task) || missing} onOpenChange={(open) => !open && openTask(null)}>
+      {task && (
+        <SheetContent
+          side="right"
+          className="w-full sm:max-w-xl overflow-y-auto p-0 border-l border-border bg-background [&>button]:hidden"
+        >
+          {/* Keyed so drafts never carry over from one task to another. */}
+          <TaskPanel key={task.id} task={task} />
+        </SheetContent>
+      )}
+      {missing && (
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetTitle>Task not found</SheetTitle>
+          <SheetDescription className="mt-2">
+            This task doesn't exist, was deleted, or belongs to a workspace you aren't viewing.
+          </SheetDescription>
+          <Button variant="outline" className="mt-4" onClick={() => openTask(null)}>
+            Close
+          </Button>
+        </SheetContent>
+      )}
+    </Sheet>
+  );
+}
+
+/** Keeps typing local and saves once, on blur (or if the drawer closes mid-edit). */
+function useDraft(value: string, commit: (next: string) => void) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const draftRef = useRef<string | null>(null);
+  const flushRef = useRef(() => {});
+
+  flushRef.current = () => {
+    const next = draftRef.current;
+    if (next === null) return;
+    draftRef.current = null;
+    setDraft(null);
+    if (next !== value) commit(next);
+  };
+
+  useEffect(() => () => flushRef.current(), []);
+
+  return {
+    value: draft ?? value,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      draftRef.current = e.target.value;
+      setDraft(e.target.value);
+    },
+    onBlur: () => flushRef.current(),
+  };
+}
+
+function TaskPanel({ task }: { task: Task }) {
   const {
-    openTaskId,
     openTask,
-    tasks,
     projects,
     users,
     currentUser,
-    labels: availableLabels,
+    canEdit,
+    isAdmin,
+    labels,
     updateTask,
     deleteTask,
     duplicateTask,
@@ -60,393 +118,475 @@ export function TaskDrawer() {
 
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [newCommentBody, setNewCommentBody] = useState("");
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const task = tasks.find((t) => t.id === openTaskId);
-  const project = task ? projects.find((p) => p.id === task.projectId) : null;
-  const assignee = task ? users.find((u) => u.id === task.assigneeId) : null;
+  const project = projects.find((p) => p.id === task.projectId);
+  const assignee = users.find((u) => u.id === task.assigneeId);
+  const completedSubtasks = task.subtasks.filter((s) => s.done).length;
 
-  const completedSubtasks = task?.subtasks.filter((s) => s.done).length ?? 0;
+  const title = useDraft(task.title, (next) => {
+    if (!next.trim()) return void toast.error("Task title can't be empty.");
+    void updateTask(task.id, { title: next.trim() });
+  });
+  const description = useDraft(task.description, (next) => {
+    void updateTask(task.id, { description: next });
+  });
+  const estimate = useDraft(task.estimateHours ? String(task.estimateHours) : "", (next) => {
+    const hours = Number(next);
+    if (!Number.isFinite(hours) || hours < 0) {
+      return void toast.error("Estimate must be zero or more hours.");
+    }
+    if (hours !== task.estimateHours) void updateTask(task.id, { estimateHours: hours });
+  });
+  const startDate = useDraft(task.startDate ?? "", (next) => {
+    if (next && task.dueDate && task.dueDate < next) {
+      return void toast.error("Start date can't be after the due date.");
+    }
+    void updateTask(task.id, { startDate: next || null });
+  });
+  const dueDate = useDraft(task.dueDate ?? "", (next) => {
+    if (next && task.startDate && next < task.startDate) {
+      return void toast.error("Due date can't be before the start date.");
+    }
+    void updateTask(task.id, { dueDate: next || null });
+  });
 
-  const handleAddSubtask = (e: React.FormEvent) => {
+  const blurOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") e.currentTarget.blur();
+  };
+
+  const handleAddSubtask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!task || !newSubtaskTitle.trim()) return;
-    addSubtask(task.id, newSubtaskTitle.trim());
+    const draft = newSubtaskTitle.trim();
+    if (!draft) return;
     setNewSubtaskTitle("");
-    toast.success("Subtask added");
+    // Give the text back if the save fails.
+    if (!(await addSubtask(task.id, draft))) setNewSubtaskTitle((current) => current || draft);
   };
 
-  const handleAddComment = (e: React.FormEvent) => {
+  const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!task || !newCommentBody.trim()) return;
-    addComment(task.id, newCommentBody.trim());
+    const draft = newCommentBody.trim();
+    if (!draft) return;
     setNewCommentBody("");
-    toast.success("Comment posted");
+    if (!(await addComment(task.id, draft))) setNewCommentBody((current) => current || draft);
   };
 
-  const toggleLabel = (label: string) => {
-    if (!task) return;
-    const current = task.labels || [];
-    const next = current.includes(label) ? current.filter((l) => l !== label) : [...current, label];
-    updateTask(task.id, { labels: next });
+  const copyTaskLink = async () => {
+    const url = `${window.location.origin}/tasks?task=${task.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Task link copied to clipboard");
+    } catch {
+      toast.error("Couldn't copy the link. Copy it manually:", { description: url });
+    }
   };
 
-  const copyTaskLink = () => {
-    navigator.clipboard?.writeText(window.location.href);
-    toast.success("Task link copied to clipboard");
+  const duplicate = async () => {
+    const copy = await duplicateTask(task.id);
+    if (!copy) return;
+    openTask(copy.id);
+    toast.success("Task duplicated");
+  };
+
+  const remove = async () => {
+    if (await deleteTask(task.id)) toast.success("Task deleted");
   };
 
   return (
-    <Sheet open={!!openTaskId && !!task} onOpenChange={(open) => !open && openTask(null)}>
-      {task && (
-        <SheetContent
-          side="right"
-          className="w-full sm:max-w-xl overflow-y-auto p-0 border-l border-border bg-background"
-        >
-          <div className="sticky top-0 z-20 flex items-center justify-between border-b border-border bg-background/95 backdrop-blur px-6 py-3.5">
-            <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground">
-              <span className="font-semibold text-foreground">{task.key}</span>
-              <span>•</span>
-              <span>{project?.name || "No Project"}</span>
-            </div>
+    <>
+      <SheetTitle className="sr-only">{task.title}</SheetTitle>
+      <SheetDescription className="sr-only">Task details</SheetDescription>
 
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-8 text-muted-foreground hover:text-foreground"
-                onClick={copyTaskLink}
-                title="Copy task link"
+      <div className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-border bg-background/95 backdrop-blur px-6 py-3.5">
+        <div className="flex min-w-0 items-center gap-2 text-xs font-mono text-muted-foreground">
+          <span className="font-semibold text-foreground">{task.key}</span>
+          <span aria-hidden>•</span>
+          <span className="truncate">{project?.name || "No Project"}</span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8 text-muted-foreground hover:text-foreground"
+            onClick={copyTaskLink}
+            title="Copy task link"
+            aria-label="Copy task link"
+          >
+            <Link2 className="size-4" aria-hidden />
+          </Button>
+
+          {canEdit && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="size-8" aria-label="Task actions">
+                  <MoreVertical className="size-4" aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem onSelect={() => void duplicate()}>
+                  <Copy className="size-4 mr-2" /> Duplicate
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-danger focus:text-danger"
+                  onSelect={() => setConfirmDelete(true)}
+                >
+                  <Trash2 className="size-4 mr-2" /> Delete task
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            onClick={() => openTask(null)}
+            aria-label="Close task"
+          >
+            <X className="size-4" aria-hidden />
+          </Button>
+        </div>
+      </div>
+
+      <div className="px-6 py-5 space-y-6">
+        {!canEdit && (
+          <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+            You have view-only access to this workspace.
+          </p>
+        )}
+
+        {/* Title & Status Bar */}
+        <div className="space-y-3">
+          <Input
+            {...title}
+            onKeyDown={blurOnEnter}
+            readOnly={!canEdit}
+            maxLength={500}
+            className="text-lg font-semibold border-transparent hover:border-border focus:border-ring bg-transparent px-2 -mx-2 h-auto py-1"
+            placeholder="Task title"
+            aria-label="Task title"
+          />
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Select
+              value={task.status}
+              disabled={!canEdit}
+              onValueChange={(val) => void updateTask(task.id, { status: val as TaskStatus })}
+            >
+              <SelectTrigger
+                aria-label="Status"
+                className="h-8 w-auto gap-2 border-border/60 bg-muted/30 px-2.5 text-xs font-medium"
               >
-                <Copy className="size-4" />
-              </Button>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {statusOrder.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    <StatusBadge status={s} />
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="size-8">
-                    <MoreVertical className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-44">
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      duplicateTask(task.id);
-                      toast.success("Task duplicated");
-                    }}
-                  >
-                    <Copy className="size-4 mr-2" /> Duplicate
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    className="text-danger focus:text-danger"
-                    onSelect={() => {
-                      deleteTask(task.id);
-                      toast.info("Task deleted");
-                    }}
-                  >
-                    <Trash2 className="size-4 mr-2" /> Delete task
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+            <Select
+              value={task.priority}
+              disabled={!canEdit}
+              onValueChange={(val) => void updateTask(task.id, { priority: val as TaskPriority })}
+            >
+              <SelectTrigger
+                aria-label="Priority"
+                className="h-8 w-auto gap-2 border-border/60 bg-muted/30 px-2.5 text-xs font-medium"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {priorityOrder.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    <PriorityBadge priority={p} />
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
 
-              <Button variant="ghost" size="icon" className="size-8" onClick={() => openTask(null)}>
-                <X className="size-4" />
-              </Button>
-            </div>
+        {/* Properties Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-border bg-card/60 p-4 text-xs">
+          <div className="space-y-1.5">
+            <span className="flex items-center gap-1.5 text-muted-foreground font-medium">
+              <FolderKanban className="size-3.5" aria-hidden /> Project
+            </span>
+            <Select
+              value={task.projectId}
+              disabled={!canEdit}
+              onValueChange={(val) => void updateTask(task.id, { projectId: val })}
+            >
+              <SelectTrigger aria-label="Project" className="h-8 text-xs bg-background">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {projects.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
-          <div className="px-6 py-5 space-y-6">
-            {/* Title & Status Bar */}
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-4">
-                <Input
-                  value={task.title}
-                  onChange={(e) => updateTask(task.id, { title: e.target.value })}
-                  className="text-lg font-semibold border-transparent hover:border-border focus:border-ring bg-transparent px-2 -mx-2 h-auto py-1"
-                  placeholder="Task title"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Select
-                  value={task.status}
-                  onValueChange={(val) => updateTask(task.id, { status: val as TaskStatus })}
-                >
-                  <SelectTrigger className="h-8 w-auto gap-2 border-border/60 bg-muted/30 px-2.5 text-xs font-medium">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {statusOrder.map((s) => (
-                      <SelectItem key={s} value={s}>
-                        <StatusBadge status={s} />
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <Select
-                  value={task.priority}
-                  onValueChange={(val) => updateTask(task.id, { priority: val as TaskPriority })}
-                >
-                  <SelectTrigger className="h-8 w-auto gap-2 border-border/60 bg-muted/30 px-2.5 text-xs font-medium">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {priorityOrder.map((p) => (
-                      <SelectItem key={p} value={p}>
-                        <PriorityBadge priority={p} />
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {/* Properties Grid */}
-            <div className="grid grid-cols-2 gap-4 rounded-xl border border-border bg-card/60 p-4 text-xs">
-              <div className="space-y-1.5">
-                <span className="flex items-center gap-1.5 text-muted-foreground font-medium">
-                  <FolderKanban className="size-3.5" /> Project
-                </span>
-                <Select
-                  value={task.projectId}
-                  onValueChange={(val) => updateTask(task.id, { projectId: val })}
-                >
-                  <SelectTrigger className="h-8 text-xs bg-background">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {projects.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="flex items-center gap-1.5 text-muted-foreground font-medium">
-                  <UserIcon className="size-3.5" /> Assignee
-                </span>
-                <Select
-                  value={task.assigneeId ?? "unassigned"}
-                  onValueChange={(val) =>
-                    updateTask(task.id, { assigneeId: val === "unassigned" ? null : val })
-                  }
-                >
-                  <SelectTrigger className="h-8 text-xs bg-background">
-                    <div className="flex items-center gap-2">
-                      <UserAvatar user={assignee} size="xs" />
-                      <span className="truncate">{assignee ? assignee.name : "Unassigned"}</span>
-                    </div>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="unassigned">Unassigned</SelectItem>
-                    {users.map((u) => (
-                      <SelectItem key={u.id} value={u.id}>
-                        <div className="flex items-center gap-2">
-                          <UserAvatar user={u} size="xs" />
-                          <span>{u.name}</span>
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="flex items-center gap-1.5 text-muted-foreground font-medium">
-                  <CalendarIcon className="size-3.5" /> Due Date
-                </span>
-                <Input
-                  type="date"
-                  value={task.dueDate ?? ""}
-                  onChange={(e) => updateTask(task.id, { dueDate: e.target.value || null })}
-                  className="h-8 text-xs bg-background"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="flex items-center gap-1.5 text-muted-foreground font-medium">
-                  <Clock className="size-3.5" /> Estimate (Hours)
-                </span>
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={task.estimateHours || ""}
-                  onChange={(e) =>
-                    updateTask(task.id, { estimateHours: Number(e.target.value) || 0 })
-                  }
-                  className="h-8 text-xs bg-background"
-                  placeholder="0"
-                />
-              </div>
-            </div>
-
-            {/* Labels */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
-                <span className="flex items-center gap-1.5">
-                  <Tag className="size-3.5" /> Labels
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {availableLabels.map((lbl) => {
-                  const active = (task.labels || []).includes(lbl);
-                  return (
-                    <button
-                      key={lbl}
-                      type="button"
-                      onClick={() => toggleLabel(lbl)}
-                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs transition-colors ${
-                        active
-                          ? "bg-brand text-brand-foreground font-medium"
-                          : "bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
-                      }`}
-                    >
-                      {active && <Check className="size-3" />}
-                      {lbl}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Description */}
-            <div className="space-y-2">
-              <span className="text-xs font-semibold text-muted-foreground">Description</span>
-              <Textarea
-                value={task.description}
-                onChange={(e) => updateTask(task.id, { description: e.target.value })}
-                placeholder="Add detailed description, specs, acceptance criteria…"
-                className="min-h-[110px] text-sm bg-card/40 resize-y leading-relaxed"
-              />
-            </div>
-
-            {/* Subtasks Checklist */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
-                  <CheckCircle2 className="size-3.5" /> Subtasks
-                  {task.subtasks.length > 0 && (
-                    <span className="text-[11px] font-normal text-muted-foreground">
-                      ({completedSubtasks}/{task.subtasks.length})
-                    </span>
-                  )}
-                </span>
-              </div>
-
-              {task.subtasks.length > 0 && (
-                <div className="space-y-1.5 rounded-lg border border-border bg-card/40 p-2">
-                  {task.subtasks.map((sub) => (
-                    <div
-                      key={sub.id}
-                      className="group flex items-center justify-between gap-2 rounded-md px-2 py-1.5 hover:bg-muted/40 text-xs transition-colors"
-                    >
-                      <label className="flex items-center gap-2.5 flex-1 cursor-pointer">
-                        <Checkbox
-                          checked={sub.done}
-                          onCheckedChange={() => toggleSubtask(task.id, sub.id)}
-                        />
-                        <span
-                          className={
-                            sub.done ? "line-through text-muted-foreground" : "text-foreground"
-                          }
-                        >
-                          {sub.title}
-                        </span>
-                      </label>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-6 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-danger"
-                        onClick={() => removeSubtask(task.id, sub.id)}
-                      >
-                        <Trash2 className="size-3" />
-                      </Button>
-                    </div>
-                  ))}
+          <div className="space-y-1.5">
+            <span className="flex items-center gap-1.5 text-muted-foreground font-medium">
+              <UserIcon className="size-3.5" aria-hidden /> Assignee
+            </span>
+            <Select
+              value={task.assigneeId ?? "unassigned"}
+              disabled={!canEdit}
+              onValueChange={(val) =>
+                void updateTask(task.id, { assigneeId: val === "unassigned" ? null : val })
+              }
+            >
+              <SelectTrigger aria-label="Assignee" className="h-8 text-xs bg-background">
+                <div className="flex items-center gap-2">
+                  <UserAvatar user={assignee} size="xs" />
+                  <span className="truncate">{assignee ? assignee.name : "Unassigned"}</span>
                 </div>
-              )}
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="unassigned">Unassigned</SelectItem>
+                {users.map((u) => (
+                  <SelectItem key={u.id} value={u.id}>
+                    <div className="flex items-center gap-2">
+                      <UserAvatar user={u} size="xs" />
+                      <span>{u.name}</span>
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-              <form onSubmit={handleAddSubtask} className="flex gap-2">
-                <Input
-                  value={newSubtaskTitle}
-                  onChange={(e) => setNewSubtaskTitle(e.target.value)}
-                  placeholder="Add subtask and press Enter…"
-                  className="h-8 text-xs"
-                />
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant="secondary"
-                  className="h-8 text-xs gap-1 px-3"
-                >
-                  <Plus className="size-3.5" /> Add
-                </Button>
-              </form>
-            </div>
+          <label className="block space-y-1.5">
+            <span className="flex items-center gap-1.5 text-muted-foreground font-medium">
+              <CalendarIcon className="size-3.5" aria-hidden /> Start Date
+            </span>
+            <Input
+              {...startDate}
+              type="date"
+              readOnly={!canEdit}
+              className="h-8 text-xs bg-background"
+            />
+          </label>
 
-            {/* Comments & Activity */}
-            <div className="space-y-3 pt-2">
-              <span className="text-xs font-semibold text-muted-foreground">
-                Comments & Activity
+          <label className="block space-y-1.5">
+            <span className="flex items-center gap-1.5 text-muted-foreground font-medium">
+              <CalendarIcon className="size-3.5" aria-hidden /> Due Date
+            </span>
+            <Input
+              {...dueDate}
+              type="date"
+              readOnly={!canEdit}
+              className="h-8 text-xs bg-background"
+            />
+          </label>
+
+          <label className="block space-y-1.5">
+            <span className="flex items-center gap-1.5 text-muted-foreground font-medium">
+              <Clock className="size-3.5" aria-hidden /> Estimate (Hours)
+            </span>
+            <Input
+              {...estimate}
+              onKeyDown={blurOnEnter}
+              type="number"
+              min="0"
+              step="0.5"
+              readOnly={!canEdit}
+              className="h-8 text-xs bg-background"
+              placeholder="0"
+            />
+          </label>
+        </div>
+
+        {/* Labels */}
+        <div className="space-y-2">
+          <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            <Tag className="size-3.5" aria-hidden /> Labels
+          </span>
+          <LabelPicker
+            id="drawer-new-label"
+            value={task.labels}
+            options={labels}
+            disabled={!canEdit}
+            onChange={(next) => void updateTask(task.id, { labels: next })}
+          />
+        </div>
+
+        {/* Description */}
+        <div className="space-y-2">
+          <span className="text-xs font-semibold text-muted-foreground">Description</span>
+          <Textarea
+            {...description}
+            readOnly={!canEdit}
+            aria-label="Description"
+            placeholder={canEdit ? "Add detailed description, specs, acceptance criteria…" : ""}
+            className="min-h-[110px] text-sm bg-card/40 resize-y leading-relaxed"
+          />
+        </div>
+
+        {/* Subtasks Checklist */}
+        <div className="space-y-3">
+          <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+            <CheckCircle2 className="size-3.5" aria-hidden /> Subtasks
+            {task.subtasks.length > 0 && (
+              <span className="text-[11px] font-normal text-muted-foreground">
+                ({completedSubtasks}/{task.subtasks.length})
               </span>
+            )}
+          </span>
 
-              <div className="space-y-3">
-                {task.comments.map((comment) => {
-                  const author = users.find((u) => u.id === comment.authorId);
-                  return (
-                    <div
-                      key={comment.id}
-                      className="flex items-start gap-3 rounded-lg border border-border/70 bg-card p-3 text-xs"
+          {task.subtasks.length > 0 && (
+            <div className="space-y-1.5 rounded-lg border border-border bg-card/40 p-2">
+              {task.subtasks.map((sub) => (
+                <div
+                  key={sub.id}
+                  className="group flex items-center justify-between gap-2 rounded-md px-2 py-1.5 hover:bg-muted/40 text-xs transition-colors"
+                >
+                  <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                    <Checkbox
+                      checked={sub.done}
+                      disabled={!canEdit}
+                      onCheckedChange={() => void toggleSubtask(task.id, sub.id)}
+                    />
+                    <span
+                      className={
+                        sub.done ? "line-through text-muted-foreground" : "text-foreground"
+                      }
                     >
-                      <UserAvatar user={author} size="sm" />
-                      <div className="flex-1 space-y-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-foreground">
-                            {author?.name ?? "User"}
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <span className="text-[11px] text-muted-foreground">
-                              {relativeTime(comment.createdAt)}
-                            </span>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="size-5 text-muted-foreground hover:text-danger"
-                              onClick={() => deleteComment(task.id, comment.id)}
-                            >
-                              <Trash2 className="size-3" />
-                            </Button>
-                          </div>
-                        </div>
-                        <p className="text-foreground/90 whitespace-pre-wrap leading-relaxed">
-                          {comment.body}
-                        </p>
+                      {sub.title}
+                    </span>
+                  </label>
+                  {canEdit && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-6 text-muted-foreground hover:text-danger transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
+                      onClick={() => void removeSubtask(task.id, sub.id)}
+                      aria-label={`Remove subtask ${sub.title}`}
+                    >
+                      <Trash2 className="size-3" aria-hidden />
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {canEdit ? (
+            <form onSubmit={handleAddSubtask} className="flex gap-2">
+              <Input
+                value={newSubtaskTitle}
+                maxLength={500}
+                onChange={(e) => setNewSubtaskTitle(e.target.value)}
+                placeholder="Add subtask and press Enter…"
+                aria-label="New subtask"
+                className="h-8 text-xs"
+              />
+              <Button
+                type="submit"
+                size="sm"
+                variant="secondary"
+                className="h-8 text-xs gap-1 px-3"
+              >
+                <Plus className="size-3.5" aria-hidden /> Add
+              </Button>
+            </form>
+          ) : (
+            task.subtasks.length === 0 && (
+              <p className="text-xs text-muted-foreground">No subtasks</p>
+            )
+          )}
+        </div>
+
+        {/* Comments */}
+        <div className="space-y-3 pt-2">
+          <span className="text-xs font-semibold text-muted-foreground">Comments</span>
+
+          <div className="space-y-3">
+            {task.comments.length === 0 && !canEdit && (
+              <p className="text-xs text-muted-foreground">No comments</p>
+            )}
+            {task.comments.map((comment) => {
+              const author = users.find((u) => u.id === comment.authorId);
+              const canDelete = isAdmin || (canEdit && comment.authorId === currentUser.id);
+              return (
+                <div
+                  key={comment.id}
+                  className="flex items-start gap-3 rounded-lg border border-border/70 bg-card p-3 text-xs"
+                >
+                  <UserAvatar user={author} size="sm" />
+                  <div className="flex-1 space-y-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground">
+                        {author?.name ?? "User"}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-muted-foreground">
+                          {relativeTime(comment.createdAt)}
+                        </span>
+                        {canDelete && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-5 text-muted-foreground hover:text-danger"
+                            onClick={() => void deleteComment(task.id, comment.id)}
+                            aria-label="Delete comment"
+                          >
+                            <Trash2 className="size-3" aria-hidden />
+                          </Button>
+                        )}
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-
-              <form onSubmit={handleAddComment} className="flex gap-2 items-end pt-1">
-                <Textarea
-                  value={newCommentBody}
-                  onChange={(e) => setNewCommentBody(e.target.value)}
-                  placeholder="Write a comment or update…"
-                  className="min-h-[64px] text-xs bg-card resize-none"
-                />
-                <Button type="submit" size="icon" className="size-9 shrink-0">
-                  <Send className="size-4" />
-                </Button>
-              </form>
-            </div>
+                    <p className="text-foreground/90 whitespace-pre-wrap break-words leading-relaxed">
+                      {comment.body}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
           </div>
-        </SheetContent>
-      )}
-    </Sheet>
+
+          {canEdit && (
+            <form onSubmit={handleAddComment} className="flex gap-2 items-end pt-1">
+              <Textarea
+                value={newCommentBody}
+                maxLength={10000}
+                onChange={(e) => setNewCommentBody(e.target.value)}
+                placeholder="Write a comment or update…"
+                aria-label="New comment"
+                className="min-h-[64px] text-xs bg-card resize-none"
+              />
+              <Button
+                type="submit"
+                size="icon"
+                className="size-9 shrink-0"
+                aria-label="Post comment"
+              >
+                <Send className="size-4" aria-hidden />
+              </Button>
+            </form>
+          )}
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title="Delete this task?"
+        description={`"${task.title}" and its subtasks and comments will be permanently deleted.`}
+        onConfirm={() => void remove()}
+      />
+    </>
   );
 }

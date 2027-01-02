@@ -16,6 +16,7 @@ export function OtpVerificationCard({
   onResend,
   onChangeEmail,
   cooldownSeconds = 60,
+  initialCooldownSeconds,
   submitLabel = "Verify OTP",
 }: {
   email: string;
@@ -25,12 +26,14 @@ export function OtpVerificationCard({
   onResend: () => Promise<void>;
   onChangeEmail?: () => void;
   cooldownSeconds?: number;
+  /** Wait before the first resend; defaults to `cooldownSeconds`. */
+  initialCooldownSeconds?: number;
   submitLabel?: string;
 }) {
   const [code, setCode] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(cooldownSeconds);
+  const [secondsLeft, setSecondsLeft] = useState(initialCooldownSeconds ?? cooldownSeconds);
   const [error, setError] = useState("");
   const [resendSuccess, setResendSuccess] = useState(false);
 
@@ -81,7 +84,7 @@ export function OtpVerificationCard({
   return (
     <form onSubmit={(e) => void handleVerify(e)} className="space-y-5" noValidate>
       <div className="space-y-1 text-center">
-        <h2 className="text-xl font-bold tracking-tight">{title}</h2>
+        <h1 className="text-xl font-bold tracking-tight">{title}</h1>
         <p className="text-sm text-muted-foreground">
           {description ?? (
             <>
@@ -96,6 +99,7 @@ export function OtpVerificationCard({
           id="otp-code"
           name="otp"
           aria-label="6-digit verification code"
+          aria-describedby={error ? "otp-error" : undefined}
           autoComplete="one-time-code"
           maxLength={6}
           value={code}
@@ -120,7 +124,11 @@ export function OtpVerificationCard({
       </div>
 
       {error && (
-        <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-soft/60 px-3 py-2.5 text-xs text-danger">
+        <div
+          id="otp-error"
+          role="alert"
+          className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-soft/60 px-3 py-2.5 text-xs text-danger"
+        >
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           <span>{error}</span>
         </div>

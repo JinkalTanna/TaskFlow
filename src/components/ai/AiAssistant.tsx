@@ -1,20 +1,29 @@
-import { useRef, useState } from "react";
-import { Bot, Send, Sparkles, Wand2, Zap, Loader2 } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useEffect, useRef, useState } from "react";
+import { Bot, Send, Sparkles } from "lucide-react";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useApp } from "@/lib/store";
-import { toast } from "sonner";
+import { isOverdue, isRiskyCommitment } from "@/lib/format";
 
 interface Message {
   id: string;
-  sender: "user" | "ai";
+  sender: "user" | "assistant";
   text: string;
   time: string;
-  actionableTasks?:
-    | { title: string; priority: "high" | "medium" | "low"; projectId?: string | undefined }[]
-    | undefined;
 }
+
+const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+const quickPrompts = [
+  { label: "What is done?", prompt: "What all things are done in this workspace?" },
+  {
+    label: "Risk analysis",
+    prompt: "Identify potential blockers, overdue items, and high risk tasks.",
+  },
+  { label: "Reality check", prompt: "Give me a project reality briefing based on the saved data." },
+  { label: "Team workload", prompt: "Show team workload." },
+];
 
 export function AiAssistant() {
   const {
@@ -24,225 +33,141 @@ export function AiAssistant() {
     projects,
     users,
     currentUser,
-    createTask,
     commitments,
     assumptions,
     decisions,
   } = useApp();
   const [input, setInput] = useState("");
-  const [thinking, setThinking] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([
+  const [messages, setMessages] = useState<Message[]>(() => [
     {
       id: "msg-0",
-      sender: "ai",
-      text: "Hello! I brief only from the tasks, commitments, assumptions, and decisions saved in this workspace. Ask “what is done?” or “what is at risk?” for an evidence-based briefing.",
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      sender: "assistant",
+      text: "Hello! I summarize the tasks, commitments, assumptions, and decisions saved in this workspace. I match keywords, so try “what is done?”, “what is at risk?” or “team workload”.",
+      time: now(),
     },
   ]);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  const quickPrompts = [
-    {
-      label: "📊 What is done?",
-      prompt: "What all things are done in this workspace?",
-    },
-    {
-      label: "⚠️ Risk Analysis",
-      prompt: "Identify potential blockers, overdue items, and high risk tasks.",
-    },
-    {
-      label: "🧠 Reality Check",
-      prompt: "Give me a project reality briefing based on the saved data.",
-    },
-    {
-      label: "👥 Team Workload",
-      prompt: "Give an overview of team member workload and task distribution.",
-    },
-  ];
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
 
-  const buildResponse = (
-    text: string,
-  ): {
-    responseText: string;
-    actionable?: { title: string; priority: "high" | "medium" | "low"; projectId?: string }[];
-  } => {
+  const buildResponse = (text: string): string => {
     const activeProjects = projects.filter((p) => p.status === "active");
     const completed = tasks.filter((t) => t.status === "completed");
-    const completedTasks = completed.length;
-    const inProgressTasks = tasks.filter((t) => t.status === "in_progress").length;
+    const inProgress = tasks.filter((t) => t.status === "in_progress").length;
     const urgentTasks = tasks.filter((t) => t.priority === "urgent" && t.status !== "completed");
-    const overdueTasks = tasks.filter(
-      (t) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "completed",
-    );
-
-    const lower = text.toLowerCase();
+    const overdueTasks = tasks.filter((t) => isOverdue(t.dueDate, t.status));
     const staleTasks = tasks.filter(
       (t) =>
         t.status !== "completed" && Date.now() - new Date(t.updatedAt).getTime() > 7 * 86400000,
     );
-    const atRiskCommitments = commitments.filter(
-      (c) =>
-        c.status !== "met" &&
-        (c.confidence < 60 || (c.dueDate && new Date(`${c.dueDate}T23:59:59`) < new Date())),
-    );
-    const doneNames = completed
-      .slice(0, 8)
-      .map(
-        (t) =>
-          `• ${t.title} — ${projects.find((p) => p.id === t.projectId)?.name ?? "Unknown project"}`,
-      )
-      .join("\n");
-    const requestedProject = projects.find((project) => lower.includes(project.name.toLowerCase()));
+    const atRiskCommitments = commitments.filter(isRiskyCommitment);
+
+    const lower = text.toLowerCase();
+    const requestedProject = projects.find((p) => lower.includes(p.name.toLowerCase()));
 
     if (requestedProject && (lower.includes("brief") || lower.includes("project"))) {
-      const projectTasks = tasks.filter((task) => task.projectId === requestedProject.id);
-      const projectDone = projectTasks.filter((task) => task.status === "completed");
-      const projectOpen = projectTasks.filter((task) => task.status !== "completed");
-      return {
-        responseText: `Project briefing: ${requestedProject.name}\n\n• Status: ${requestedProject.status.replace("_", " ")}\n• Health: ${requestedProject.health.replace("_", " ")}\n• Total tasks: ${projectTasks.length}\n• Completed: ${projectDone.length}\n• Open: ${projectOpen.length}\n• Open task list: ${projectOpen.map((task) => task.title).join(", ") || "None"}\n• Completed task list: ${projectDone.map((task) => task.title).join(", ") || "None"}\n\nThis briefing is based only on records saved in TaskFlow.`,
-      };
+      const projectTasks = tasks.filter((t) => t.projectId === requestedProject.id);
+      const done = projectTasks.filter((t) => t.status === "completed");
+      const open = projectTasks.filter((t) => t.status !== "completed");
+      return `Project briefing: ${requestedProject.name}\n\n• Status: ${requestedProject.status.replace("_", " ")}\n• Health: ${requestedProject.health.replace("_", " ")}\n• Total tasks: ${projectTasks.length}\n• Completed: ${done.length}\n• Open: ${open.length}\n• Open task list: ${open.map((t) => t.title).join(", ") || "None"}\n• Completed task list: ${done.map((t) => t.title).join(", ") || "None"}`;
     }
 
-    if (
-      lower.includes("what all") ||
-      lower.includes("what is done") ||
-      lower.includes("completed") ||
-      lower.includes("done")
-    ) {
-      return {
-        responseText: `Completed work\n\n• Completed tasks: ${completedTasks} of ${tasks.length}\n${doneNames || "• No completed tasks have been recorded yet."}\n\nThis answer uses tasks whose saved status is completed. It does not infer work from chat messages or activity outside TaskFlow.`,
-      };
+    // Checked before the generic "task" and "status" matches below.
+    if (lower.includes("team") || lower.includes("workload")) {
+      const breakdown = users
+        .map((u) => {
+          const open = tasks.filter((t) => t.assigneeId === u.id && t.status !== "completed");
+          const late = open.filter((t) => isOverdue(t.dueDate, t.status)).length;
+          return `• ${u.name} (${u.role}): ${open.length} open${late ? `, ${late} overdue` : ""}`;
+        })
+        .join("\n");
+      const unassigned = tasks.filter((t) => !t.assigneeId && t.status !== "completed").length;
+      return `Team workload\n\n${breakdown || "No team members are recorded yet."}\n• Unassigned open tasks: ${unassigned}`;
     }
+
+    if (lower.includes("what all") || lower.includes("done") || lower.includes("completed")) {
+      const names = completed
+        .slice(0, 8)
+        .map(
+          (t) =>
+            `• ${t.title} (${projects.find((p) => p.id === t.projectId)?.name ?? "Unknown project"})`,
+        )
+        .join("\n");
+      return `Completed work\n\n• Completed tasks: ${completed.length} of ${tasks.length}\n${names || "• No completed tasks have been recorded yet."}`;
+    }
+
     if (
       lower.includes("sprint") ||
       lower.includes("status") ||
       lower.includes("briefing") ||
       lower.includes("reality")
     ) {
-      return {
-        responseText: `Workspace reality briefing\n\n• Active projects: ${activeProjects.length}${activeProjects.length ? ` (${activeProjects.map((p) => p.name).join(", ")})` : ""}\n• Completed tasks: ${completedTasks} of ${tasks.length} (${Math.round((completedTasks / Math.max(tasks.length, 1)) * 100)}%)\n• In progress: ${inProgressTasks}\n• Urgent open tasks: ${urgentTasks.length}\n• Overdue tasks: ${overdueTasks.length}\n• Uncertain commitments: ${atRiskCommitments.length}\n• Silent blockers: ${staleTasks.length} open tasks have not been updated in 7 days\n• Active assumptions: ${assumptions.filter((a) => a.status === "active").length}\n• Recorded decisions: ${decisions.length}\n\n${overdueTasks[0] ? `Most immediate signal: ${overdueTasks[0].title} is overdue.` : atRiskCommitments[0] ? `Most immediate signal: commitment “${atRiskCommitments[0].title}” has ${atRiskCommitments[0].confidence}% confidence.` : "No overdue task or low-confidence commitment is currently recorded."}`,
-      };
-    } else if (lower.includes("risk") || lower.includes("blocker") || lower.includes("overdue")) {
-      return {
-        responseText: `Risk assessment\n\n• Overdue tasks: ${overdueTasks.length}\n${
-          overdueTasks
-            .slice(0, 3)
-            .map((t) => `  • ${t.key}: ${t.title} (Due: ${t.dueDate})`)
-            .join("\n") || "  - No critical overdue items."
-        }\n• Urgent open tasks: ${urgentTasks.length}\n• Low-confidence or overdue commitments: ${atRiskCommitments.length}\n• Tasks without an update for 7 days: ${staleTasks.length}\n\nThe risks above come from dates, status, confidence, and last-updated values stored in TaskFlow.`,
-      };
-    } else if (
-      lower.includes("breakdown") ||
-      lower.includes("task") ||
-      lower.includes("milestone")
-    ) {
-      return {
-        responseText: `Task data summary\n\n• Total tasks: ${tasks.length}\n• Completed: ${completedTasks}\n• In progress: ${inProgressTasks}\n• Not started: ${tasks.filter((t) => t.status === "todo" || t.status === "backlog").length}\n\nAdd a specific project goal if you want a human-reviewed breakdown; I will not invent implementation work.`,
-      };
-    } else if (lower.includes("team") || lower.includes("workload")) {
-      const teamBreakdown = users
-        .map((u) => {
-          const userTasks = tasks.filter((t) => t.assigneeId === u.id && t.status !== "completed");
-          return `• ${u.name} (${u.role}): ${userTasks.length} active tasks`;
-        })
-        .join("\n");
-      return {
-        responseText: `Team workload distribution\n\n${teamBreakdown || "No team members or assigned tasks are recorded yet."}\n\nCounts reflect open tasks assigned in TaskFlow; no claim about balance is made without capacity estimates.`,
-      };
-    } else {
-      return {
-        responseText: `Workspace summary\n\n• Saved tasks: ${tasks.length}\n• Projects: ${projects.length}\n• Commitments: ${commitments.length}\n• Assumptions: ${assumptions.length}\n• Decisions: ${decisions.length}\n\nAsk “what is done?”, “what is at risk?”, or “give me a reality briefing.”`,
-      };
+      const signal = overdueTasks[0]
+        ? `Most immediate signal: ${overdueTasks[0].title} is overdue.`
+        : atRiskCommitments[0]
+          ? `Most immediate signal: commitment “${atRiskCommitments[0].title}” has ${atRiskCommitments[0].confidence}% confidence.`
+          : "No overdue task or low-confidence commitment is currently recorded.";
+      return `Workspace briefing\n\n• Active projects: ${activeProjects.length}${activeProjects.length ? ` (${activeProjects.map((p) => p.name).join(", ")})` : ""}\n• Completed tasks: ${completed.length} of ${tasks.length} (${Math.round((completed.length / Math.max(tasks.length, 1)) * 100)}%)\n• In progress: ${inProgress}\n• Urgent open tasks: ${urgentTasks.length}\n• Overdue tasks: ${overdueTasks.length}\n• Uncertain commitments: ${atRiskCommitments.length}\n• Open tasks not updated in 7 days: ${staleTasks.length}\n• Active assumptions: ${assumptions.filter((a) => a.status === "active").length}\n• Recorded decisions: ${decisions.length}\n\n${signal}`;
     }
+
+    if (lower.includes("risk") || lower.includes("blocker") || lower.includes("overdue")) {
+      const list =
+        overdueTasks
+          .slice(0, 3)
+          .map((t) => `  • ${t.key}: ${t.title} (Due: ${t.dueDate})`)
+          .join("\n") || "  • No overdue items.";
+      return `Risk assessment\n\n• Overdue tasks: ${overdueTasks.length}\n${list}\n• Urgent open tasks: ${urgentTasks.length}\n• Low-confidence or overdue commitments: ${atRiskCommitments.length}\n• Open tasks not updated in 7 days: ${staleTasks.length}`;
+    }
+
+    if (lower.includes("breakdown") || lower.includes("task") || lower.includes("milestone")) {
+      return `Task summary\n\n• Total tasks: ${tasks.length}\n• Completed: ${completed.length}\n• In progress: ${inProgress}\n• Not started: ${tasks.filter((t) => t.status === "todo" || t.status === "backlog").length}`;
+    }
+
+    return `Workspace summary\n\n• Saved tasks: ${tasks.length}\n• Projects: ${projects.length}\n• Commitments: ${commitments.length}\n• Assumptions: ${assumptions.length}\n• Decisions: ${decisions.length}\n\nTry “what is done?”, “what is at risk?”, “team workload” or “give me a briefing”.`;
   };
 
   const handleSend = (textToSend?: string) => {
     const text = (textToSend ?? input).trim();
-    if (!text || thinking) return;
-
-    const userMsg: Message = {
-      id: `u-${Date.now()}`,
-      sender: "user",
-      text,
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
+    if (!text) return;
+    const id = crypto.randomUUID();
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-${id}`, sender: "user", text, time: now() },
+      { id: `a-${id}`, sender: "assistant", text: buildResponse(text), time: now() },
+    ]);
     if (!textToSend) setInput("");
-    setThinking(true);
-
-    // Use a short delay to show "thinking" state for UX, then respond instantly
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        const { responseText, actionable } = buildResponse(text);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `ai-${Date.now()}`,
-            sender: "ai",
-            text: responseText,
-            time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            actionableTasks: actionable,
-          },
-        ]);
-        setThinking(false);
-        setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
-      }, 300);
-    });
-  };
-
-  const addAiTask = (taskItem: {
-    title: string;
-    priority: "high" | "medium" | "low";
-    projectId?: string | undefined;
-  }) => {
-    createTask({
-      title: taskItem.title,
-      projectId: taskItem.projectId || projects[0]?.id || "",
-      status: "todo",
-      priority: taskItem.priority,
-      assigneeId: currentUser.id,
-      dueDate: null,
-    });
-    toast.success("Created task from AI suggestion", { description: taskItem.title });
   };
 
   return (
     <Sheet open={aiOpen} onOpenChange={setAiOpen}>
       <SheetContent
         side="right"
-        className="w-full sm:max-w-lg p-0 flex flex-col border-l border-border bg-background"
+        className="w-full sm:max-w-lg p-0 flex flex-col gap-0 border-l border-border bg-background"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border bg-sidebar px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="grid size-8 place-items-center rounded-lg bg-brand text-brand-foreground shadow-sm">
-              <Sparkles className="size-4" />
-            </div>
-            <div>
-              <SheetTitle className="text-sm font-semibold flex items-center gap-1.5">
-                TaskFlow AI
-                <span className="rounded-full bg-success-soft text-success border border-success/30 px-1.5 py-0.5 text-[10px] font-medium">
-                  Ready
-                </span>
-              </SheetTitle>
-              <p className="text-[11px] text-muted-foreground">
-                Local Ollama / Embedded Intelligence
-              </p>
-            </div>
+        <div className="flex items-center gap-2.5 border-b border-border bg-sidebar py-3.5 pl-5 pr-12">
+          <div className="grid size-8 place-items-center rounded-lg bg-brand text-brand-foreground shadow-sm">
+            <Sparkles className="size-4" aria-hidden />
+          </div>
+          <div>
+            <SheetTitle className="text-sm font-semibold">Workspace Assistant</SheetTitle>
+            <SheetDescription className="text-[11px] text-muted-foreground">
+              Answers from the records saved in this workspace
+            </SheetDescription>
           </div>
         </div>
 
         {/* Quick Suggestion Prompts */}
         <div className="border-b border-border/60 bg-muted/20 px-4 py-2.5">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scroll-thin">
-            {quickPrompts.map((qp, i) => (
+            {quickPrompts.map((qp) => (
               <button
-                key={i}
+                key={qp.label}
                 type="button"
                 onClick={() => handleSend(qp.prompt)}
-                disabled={thinking}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-accent transition-colors disabled:opacity-50"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-accent transition-colors"
               >
                 {qp.label}
               </button>
@@ -251,7 +176,7 @@ export function AiAssistant() {
         </div>
 
         {/* Message Thread */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 space-y-4" aria-live="polite">
           {messages.map((m) => (
             <div
               key={m.id}
@@ -266,7 +191,11 @@ export function AiAssistant() {
                     : "bg-primary/10 text-primary border border-primary/20"
                 }`}
               >
-                {m.sender === "user" ? currentUser.initials : <Bot className="size-4" />}
+                {m.sender === "user" ? (
+                  currentUser.initials
+                ) : (
+                  <Bot className="size-4" aria-hidden />
+                )}
               </div>
 
               <div
@@ -276,35 +205,10 @@ export function AiAssistant() {
                     : "bg-card border border-border text-foreground shadow-xs"
                 }`}
               >
-                <div className="whitespace-pre-wrap leading-relaxed">{m.text}</div>
-
-                {m.actionableTasks && m.actionableTasks.length > 0 && (
-                  <div className="mt-3 space-y-1.5 border-t border-border/80 pt-2.5">
-                    <span className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
-                      <Wand2 className="size-3" /> Quick Add Suggestions:
-                    </span>
-                    {m.actionableTasks.map((act, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between gap-2 rounded-md bg-muted/50 p-2 text-[11px]"
-                      >
-                        <span className="truncate">{act.title}</span>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="h-6 px-2 text-[10px] gap-1 shrink-0"
-                          onClick={() => addAiTask(act)}
-                        >
-                          <Zap className="size-2.5 text-brand" /> Add Task
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
+                <div className="whitespace-pre-wrap break-words leading-relaxed">{m.text}</div>
                 <div
                   className={`text-[10px] text-right ${
-                    m.sender === "user" ? "text-brand-foreground/70" : "text-muted-foreground"
+                    m.sender === "user" ? "text-brand-foreground" : "text-muted-foreground"
                   }`}
                 >
                   {m.time}
@@ -312,26 +216,6 @@ export function AiAssistant() {
               </div>
             </div>
           ))}
-
-          {thinking && (
-            <div className="flex items-center gap-2.5 text-xs text-muted-foreground p-2">
-              <div className="flex gap-1">
-                <span
-                  className="size-1.5 rounded-full bg-brand animate-bounce"
-                  style={{ animationDelay: "0ms" }}
-                />
-                <span
-                  className="size-1.5 rounded-full bg-brand animate-bounce"
-                  style={{ animationDelay: "150ms" }}
-                />
-                <span
-                  className="size-1.5 rounded-full bg-brand animate-bounce"
-                  style={{ animationDelay: "300ms" }}
-                />
-              </div>
-              <span>AI is thinking…</span>
-            </div>
-          )}
           <div ref={bottomRef} />
         </div>
 
@@ -347,17 +231,18 @@ export function AiAssistant() {
             <Input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask anything about tasks, velocity, blockers…"
+              placeholder="Ask about tasks, risks, workload…"
+              aria-label="Ask the workspace assistant"
               className="text-xs h-9"
-              disabled={thinking}
             />
             <Button
               type="submit"
               size="icon"
               className="size-9 shrink-0"
-              disabled={thinking || !input.trim()}
+              disabled={!input.trim()}
+              aria-label="Send"
             >
-              {thinking ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+              <Send className="size-4" aria-hidden />
             </Button>
           </form>
         </div>

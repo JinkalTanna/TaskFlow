@@ -3,6 +3,16 @@ import { AlertTriangle, Inbox, WifiOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import type { Presence, TaskPriority, TaskStatus, User } from "@/data/types";
 import { priorityClasses, priorityLabels, statusClasses, statusLabels } from "@/lib/format";
 
@@ -203,23 +213,62 @@ export function OfflineBanner() {
       className="flex items-center justify-center gap-2 bg-warning-soft px-4 py-2 text-center text-xs font-medium text-warning"
     >
       <WifiOff className="size-3.5" aria-hidden />
-      You're offline. Changes will sync when you're back online.
+      You're offline. Changes can't be saved until you reconnect.
     </div>
   );
 }
 
-export function ListSkeleton({ rows = 5 }: { rows?: number }) {
+export function PageSkeleton() {
   return (
-    <div className="space-y-2">
-      {Array.from({ length: rows }).map((_, i) => (
+    <div role="status" className="space-y-4">
+      <span className="sr-only">Loading…</span>
+      <Skeleton className="h-8 w-48 rounded-md" />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-28 w-full rounded-lg" />
+        ))}
+      </div>
+      {Array.from({ length: 4 }).map((_, i) => (
         <Skeleton key={i} className="h-14 w-full rounded-lg" />
       ))}
     </div>
   );
 }
 
-export function CardSkeleton() {
-  return <Skeleton className="h-36 w-full rounded-lg" />;
+export function ConfirmDialog({
+  open,
+  title,
+  description,
+  confirmLabel = "Delete",
+  onConfirm,
+  onOpenChange,
+}: {
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  onConfirm: () => void;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={onConfirm}
+          >
+            {confirmLabel}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 }
 
 export function PageHeader({

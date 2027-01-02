@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AlertCircle, CheckCircle2, Loader2, LogIn, MailCheck, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/lib/supabase";
+import { signOutWithApi } from "@/lib/api";
+import { useApp } from "@/lib/store";
 
 export const Route = createFileRoute("/invite/$token")({
+  head: () => ({ meta: [{ title: "Workspace invitation — TaskFlow" }] }),
   component: InviteAcceptPage,
 });
 
@@ -13,70 +15,47 @@ type InviteState = "checking" | "signed_out" | "accepting" | "accepted" | "error
 function InviteAcceptPage() {
   const { token } = Route.useParams();
   const navigate = useNavigate();
+  const { authStatus, currentUser, acceptInvitation } = useApp();
   const [state, setState] = useState<InviteState>("checking");
   const [errorMsg, setErrorMsg] = useState("");
   const [acceptedRole, setAcceptedRole] = useState<string | null>(null);
+  const attempted = useRef("");
+  const redirect = `/invite/${token}`;
 
   useEffect(() => {
-    let active = true;
-
-    const run = async () => {
-      if (!supabase) {
-        if (!active) return;
-        setErrorMsg("TaskFlow is not connected to Supabase yet.");
+    if (authStatus === "loading") return;
+    if (authStatus === "signed_out") {
+      attempted.current = "";
+      setState("signed_out");
+      return;
+    }
+    // Accept only once, even if the effect runs again.
+    if (attempted.current === token) return;
+    attempted.current = token;
+    setState("accepting");
+    acceptInvitation(token).then(
+      ({ role }) => {
+        setAcceptedRole(role);
+        setState("accepted");
+        window.setTimeout(() => void navigate({ to: "/dashboard", replace: true }), 900);
+      },
+      (error: unknown) => {
+        setErrorMsg(error instanceof Error ? error.message : "Unable to accept this invitation.");
         setState("error");
-        return;
-      }
+      },
+    );
+  }, [authStatus, token, acceptInvitation, navigate]);
 
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      if (!active) return;
-
-      if (sessionError) {
-        setErrorMsg(sessionError.message);
-        setState("error");
-        return;
-      }
-
-      if (!sessionData.session) {
-        setState("signed_out");
-        return;
-      }
-
-      setState("accepting");
-      const { data, error: rpcError } = await supabase.rpc("accept_workspace_invitation", {
-        p_token: token,
-      });
-      if (!active) return;
-
-      if (rpcError) {
-        setErrorMsg(rpcError.message);
-        setState("error");
-        return;
-      }
-
-      if (data && typeof data === "object" && "role" in data) {
-        const roleValue = (data as { role?: unknown }).role;
-        if (typeof roleValue === "string") setAcceptedRole(roleValue);
-      }
-
-      setState("accepted");
-      setTimeout(() => {
-        void navigate({ to: "/dashboard", replace: true });
-      }, 900);
-    };
-
-    void run();
-
-    return () => {
-      active = false;
-    };
-  }, [token, navigate]);
+  const switchAccount = async () => {
+    await signOutWithApi();
+    void navigate({ to: "/login", search: { redirect } });
+  };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-md space-y-5">
         <div className="flex justify-center">
-          <Link to="/login" className="flex items-center gap-2.5">
+          <Link to="/dashboard" className="flex items-center gap-2.5">
             <div className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-stone-950 font-black text-lg shadow-sm">
               T
             </div>
@@ -113,13 +92,13 @@ function InviteAcceptPage() {
               </div>
               <div className="flex flex-col gap-2.5 pt-2 sm:flex-row">
                 <Button asChild className="flex-1 gap-2">
-                  <Link to="/login">
+                  <Link to="/login" search={{ redirect }}>
                     <LogIn className="size-4" />
                     Sign in
                   </Link>
                 </Button>
                 <Button asChild variant="outline" className="flex-1 gap-2">
-                  <Link to="/register">
+                  <Link to="/register" search={{ redirect }}>
                     <UserPlus className="size-4" />
                     Create account
                   </Link>
@@ -155,11 +134,16 @@ function InviteAcceptPage() {
                 <h1 className="text-lg font-semibold tracking-tight">
                   Could not accept invitation
                 </h1>
-                <p className="text-sm text-muted-foreground">{errorMsg}</p>
+                <p role="alert" className="text-sm text-muted-foreground">
+                  {errorMsg}
+                </p>
+                {currentUser.email && (
+                  <p className="text-xs text-muted-foreground">Signed in as {currentUser.email}</p>
+                )}
               </div>
               <div className="flex flex-col gap-2 pt-2 sm:flex-row">
-                <Button asChild className="flex-1">
-                  <Link to="/login">Sign in</Link>
+                <Button className="flex-1" onClick={() => void switchAccount()}>
+                  Use another account
                 </Button>
                 <Button asChild variant="outline" className="flex-1">
                   <Link to="/dashboard">Go to dashboard</Link>
@@ -169,6 +153,6 @@ function InviteAcceptPage() {
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }

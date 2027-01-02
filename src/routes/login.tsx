@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, Link, createFileRoute } from "@tanstack/react-router";
+import { useNavigate, useRouter, Link, createFileRoute } from "@tanstack/react-router";
 import {
   Eye,
   EyeOff,
@@ -19,8 +19,12 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { loginWithApi, resendConfirmationEmail, sendLoginOtp } from "@/lib/api";
 import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
+import { markOtpSent, redirectSearch, rememberRedirect } from "@/components/auth/flow";
+import { emailError } from "@/components/auth/validation";
 
 export const Route = createFileRoute("/login")({
+  validateSearch: (search: Record<string, unknown>) => redirectSearch(search["redirect"]),
+  head: () => ({ meta: [{ title: "Sign in — TaskFlow" }] }),
   component: LoginPage,
 });
 
@@ -28,10 +32,11 @@ type LoginState = "idle" | "loading" | "success" | "error";
 
 function LoginPage() {
   const navigate = useNavigate();
+  const router = useRouter();
+  const { redirect } = Route.useSearch();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(false);
   const [authMode, setAuthMode] = useState<"password" | "otp">("password");
   const [state, setState] = useState<LoginState>("idle");
   const [errorMsg, setErrorMsg] = useState("");
@@ -40,12 +45,9 @@ function LoginPage() {
 
   const validate = () => {
     const e: typeof errors = {};
-    if (!email.trim()) e.email = "Email is required";
-    else if (!/\S+@\S+\.\S+/.test(email)) e.email = "Enter a valid email";
-    if (authMode === "password") {
-      if (!password) e.password = "Password is required";
-      else if (password.length < 8) e.password = "Password must be at least 8 characters";
-    }
+    const invalidEmail = emailError(email);
+    if (invalidEmail) e.email = invalidEmail;
+    if (authMode === "password" && !password) e.password = "Password is required";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -58,16 +60,18 @@ function LoginPage() {
     setErrorMsg("");
     try {
       if (authMode === "otp") {
+        rememberRedirect(redirect);
         await sendLoginOtp(email.trim());
+        markOtpSent(email);
         void navigate({
           to: "/verify-otp",
-          search: { email: email.trim(), type: "email" },
+          search: { email: email.trim(), type: "email", ...redirectSearch(redirect) },
         });
         return;
       }
       await loginWithApi({ email: email.trim(), password });
       setState("success");
-      navigate({ to: "/dashboard" });
+      router.history.replace(redirect ?? "/dashboard");
     } catch (apiError) {
       setState("error");
       setErrorMsg(apiError instanceof Error ? apiError.message : "Unable to sign in.");
@@ -78,11 +82,13 @@ function LoginPage() {
     if (!email.trim()) return;
     setResendState("sending");
     try {
+      rememberRedirect(redirect);
       await resendConfirmationEmail(email.trim());
+      markOtpSent(email);
       setResendState("sent");
       void navigate({
         to: "/verify-otp",
-        search: { email: email.trim(), type: "signup" },
+        search: { email: email.trim(), type: "signup", ...redirectSearch(redirect) },
       });
     } catch (resendError) {
       setErrorMsg(resendError instanceof Error ? resendError.message : "Unable to resend email.");
@@ -131,16 +137,16 @@ function LoginPage() {
               <span>Next-Gen Project Orchestration</span>
             </div>
 
-            <h1 className="text-4xl font-extrabold tracking-tight text-stone-50 lg:text-5xl leading-tight">
+            <p className="text-4xl font-extrabold tracking-tight text-stone-50 lg:text-5xl leading-tight">
               Calm control over <br />
               <span className="bg-gradient-to-r from-amber-200 via-amber-400 to-yellow-500 bg-clip-text text-transparent">
                 complex team projects.
               </span>
-            </h1>
+            </p>
 
             <p className="max-w-md text-sm leading-relaxed text-stone-300/80">
               Transform chaos into clarity. Real-time Kanban boards, intelligent AI briefing
-              assistants, and automated team workload balancing in one seamless space.
+              assistants, and team workload insights in one seamless space.
             </p>
           </div>
 
@@ -169,7 +175,7 @@ function LoginPage() {
       </div>
 
       {/* Right panel — form */}
-      <div className="flex w-full flex-col justify-center px-6 py-12 sm:px-10 lg:w-1/2 lg:px-16">
+      <main className="flex w-full flex-col justify-center px-6 py-12 sm:px-10 lg:w-1/2 lg:px-16">
         {/* Mobile logo */}
         <div className="mb-8 flex items-center gap-2 lg:hidden">
           <div className="grid size-8 place-items-center rounded-xl bg-brand text-brand-foreground font-bold shadow">
@@ -181,9 +187,9 @@ function LoginPage() {
         <div className="mx-auto w-full max-w-sm space-y-7">
           {/* Header */}
           <div className="space-y-1.5">
-            <h2 className="text-2xl font-bold tracking-tight">
+            <h1 className="text-2xl font-bold tracking-tight">
               {state === "success" ? "Welcome back! 👋" : "Sign in to your account"}
-            </h2>
+            </h1>
             <p className="text-sm text-muted-foreground">
               {state === "success"
                 ? "Redirecting you to your dashboard…"
@@ -206,11 +212,15 @@ function LoginPage() {
 
           {/* Error state */}
           {state === "error" && (
-            <div className="flex items-start gap-3 rounded-xl border border-danger/30 bg-danger-soft/60 px-4 py-4">
+            <div
+              id="login-error"
+              role="alert"
+              className="flex items-start gap-3 rounded-xl border border-danger/30 bg-danger-soft/60 px-4 py-4"
+            >
               <AlertCircle className="mt-0.5 size-5 text-danger shrink-0" />
               <div>
                 <p className="text-sm font-medium text-danger">
-                  {emailNotConfirmed ? "Confirm your email" : "Invalid credentials"}
+                  {emailNotConfirmed ? "Confirm your email" : "Couldn't sign in"}
                 </p>
                 <p className="text-xs text-muted-foreground">{errorMsg}</p>
                 {emailNotConfirmed && (
@@ -234,7 +244,12 @@ function LoginPage() {
 
           {/* Form */}
           {state !== "success" && (
-            <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+            <form
+              onSubmit={handleSubmit}
+              className="space-y-5"
+              aria-describedby={state === "error" ? "login-error" : undefined}
+              noValidate
+            >
               <div className="space-y-2">
                 <Label htmlFor="login-email">Email address</Label>
                 <Input
@@ -302,20 +317,6 @@ function LoginPage() {
                       </p>
                     )}
                   </div>
-
-                  {/* Remember me */}
-                  <div className="flex items-center gap-2">
-                    <input
-                      id="login-remember"
-                      type="checkbox"
-                      checked={remember}
-                      onChange={(e) => setRemember(e.target.checked)}
-                      className="size-4 accent-brand rounded"
-                    />
-                    <Label htmlFor="login-remember" className="text-sm font-normal cursor-pointer">
-                      Remember me for 30 days
-                    </Label>
-                  </div>
                 </>
               )}
 
@@ -359,6 +360,7 @@ function LoginPage() {
               </div>
 
               <GoogleAuthButton
+                redirect={redirect}
                 onError={(msg) => {
                   setErrorMsg(msg);
                   setState("error");
@@ -373,12 +375,16 @@ function LoginPage() {
           {/* Register link */}
           <p className="text-center text-sm text-muted-foreground">
             Don't have an account?{" "}
-            <Link to="/register" className="font-medium text-brand hover:underline">
+            <Link
+              to="/register"
+              search={redirectSearch(redirect)}
+              className="font-medium text-brand hover:underline"
+            >
               Create account
             </Link>
           </p>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

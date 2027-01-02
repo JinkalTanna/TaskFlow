@@ -99,15 +99,22 @@ export function welcomeEmail(input: { name: string; appUrl: string }): RenderedE
   };
 }
 
-export function taskAssignedEmail(input: {
+type TaskEmailInput = {
   recipientName: string;
+  taskId: string;
   taskTitle: string;
   status?: string | undefined;
   projectName?: string | undefined;
   appUrl: string;
-}): RenderedEmail {
+};
+
+const taskUrl = (input: TaskEmailInput) =>
+  `${input.appUrl.replace(/\/$/, "")}/tasks?task=${encodeURIComponent(input.taskId)}`;
+
+export function taskAssignedEmail(input: TaskEmailInput & { reassigned?: boolean }): RenderedEmail {
   const name = input.recipientName.trim() || "there";
-  const url = `${input.appUrl.replace(/\/$/, "")}/tasks`;
+  const url = taskUrl(input);
+  const verb = input.reassigned ? "reassigned" : "assigned";
   const projectLine = input.projectName
     ? ` in <strong>${escapeHtml(input.projectName)}</strong>`
     : "";
@@ -116,14 +123,14 @@ export function taskAssignedEmail(input: {
     : "";
 
   return {
-    subject: `Assigned to you: ${input.taskTitle}`,
-    text: `Hi ${name},\n\nYou have been assigned a task: ${input.taskTitle}${input.projectName ? ` in ${input.projectName}` : ""}${input.status ? ` (${input.status})` : ""}.\n\nOpen tasks: ${url}\n`,
+    subject: `${input.reassigned ? "Reassigned" : "Assigned"} to you: ${input.taskTitle}`,
+    text: `Hi ${name},\n\nYou have been ${verb} a task: ${input.taskTitle}${input.projectName ? ` in ${input.projectName}` : ""}${input.status ? ` (${input.status.replaceAll("_", " ")})` : ""}.\n\nOpen task: ${url}\n`,
     html: layout({
-      preview: `You were assigned "${input.taskTitle}".`,
-      heading: "New task assigned to you",
+      preview: `You were ${verb} "${input.taskTitle}".`,
+      heading: `New task ${verb} to you`,
       bodyHtml: `
         <p style="margin:0 0 12px;">Hi ${escapeHtml(name)},</p>
-        <p style="margin:0;">You have been assigned <strong>${escapeHtml(input.taskTitle)}</strong>${projectLine}${statusLine}.</p>
+        <p style="margin:0;">You have been ${verb} <strong>${escapeHtml(input.taskTitle)}</strong>${projectLine}${statusLine}.</p>
       `,
       ctaLabel: "View task",
       ctaUrl: url,
@@ -131,32 +138,51 @@ export function taskAssignedEmail(input: {
   };
 }
 
-export function taskUpdatedEmail(input: {
-  recipientName: string;
-  taskTitle: string;
-  status?: string | undefined;
-  projectName?: string | undefined;
-  appUrl: string;
-}): RenderedEmail {
+export function taskUpdatedEmail(input: TaskEmailInput & { completed?: boolean }): RenderedEmail {
   const name = input.recipientName.trim() || "there";
-  const url = `${input.appUrl.replace(/\/$/, "")}/tasks`;
+  const url = taskUrl(input);
+  const verb = input.completed ? "completed" : "updated";
   const projectLine = input.projectName
     ? ` in <strong>${escapeHtml(input.projectName)}</strong>`
     : "";
-  const statusLabel = input.status ? input.status.replaceAll("_", " ") : undefined;
+  const statusLabel = input.completed ? undefined : input.status?.replaceAll("_", " ");
 
   return {
-    subject: `Task updated: ${input.taskTitle}`,
-    text: `Hi ${name},\n\nA task assigned to you was updated: ${input.taskTitle}${statusLabel ? ` (status: ${statusLabel})` : ""}.\n\nOpen tasks: ${url}\n`,
+    subject: `Task ${verb}: ${input.taskTitle}`,
+    text: `Hi ${name},\n\nA task assigned to you was ${verb}: ${input.taskTitle}${statusLabel ? ` (status: ${statusLabel})` : ""}.\n\nOpen task: ${url}\n`,
     html: layout({
-      preview: `"${input.taskTitle}" was updated.`,
-      heading: "Task status updated",
+      preview: `"${input.taskTitle}" was ${verb}.`,
+      heading: `Task ${verb}`,
       bodyHtml: `
         <p style="margin:0 0 12px;">Hi ${escapeHtml(name)},</p>
-        <p style="margin:0;"><strong>${escapeHtml(input.taskTitle)}</strong>${projectLine} was updated${statusLabel ? ` to <strong>${escapeHtml(statusLabel)}</strong>` : ""}.</p>
+        <p style="margin:0;"><strong>${escapeHtml(input.taskTitle)}</strong>${projectLine} was ${verb}${statusLabel ? `. Status: <strong>${escapeHtml(statusLabel)}</strong>` : ""}.</p>
       `,
-      ctaLabel: "Open tasks",
+      ctaLabel: "Open task",
       ctaUrl: url,
+    }),
+  };
+}
+
+export function projectInviteEmail(input: {
+  recipientName: string;
+  inviterName: string;
+  workspaceName: string;
+  role: string;
+  acceptUrl: string;
+}): RenderedEmail {
+  const { recipientName, inviterName, workspaceName, role, acceptUrl } = input;
+  return {
+    subject: `${inviterName} invited you to ${workspaceName} on TaskFlow`,
+    text: `Hi ${recipientName},\n\n${inviterName} invited you to join ${workspaceName} as ${role}.\n\nAccept invitation: ${acceptUrl}\n`,
+    html: layout({
+      preview: `${inviterName} invited you to ${workspaceName}.`,
+      heading: `You're invited to ${workspaceName}`,
+      bodyHtml: `
+        <p style="margin:0;">Hi ${escapeHtml(recipientName)}, <strong>${escapeHtml(inviterName)}</strong> invited you to collaborate in <strong>${escapeHtml(workspaceName)}</strong> as <strong>${escapeHtml(role)}</strong>.</p>
+      `,
+      ctaLabel: "Accept invitation",
+      ctaUrl: acceptUrl,
+      footerNote: "If you were not expecting this invitation, you can ignore this email.",
     }),
   };
 }

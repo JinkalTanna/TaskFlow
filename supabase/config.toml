@@ -1,0 +1,5 @@
+project_id = "taskflow"
+
+# Called by pg_cron, which has no user JWT. The function checks CRON_SECRET itself.
+[functions.send-deadline-reminders]
+verify_jwt = false
