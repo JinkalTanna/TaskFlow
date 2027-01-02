@@ -6,6 +6,14 @@ import { nitro } from "nitro/vite";
 
 // Include non-VITE_ env vars so Vercel's Supabase integration works out of the box.
 // Only public URL and publishable/anon keys are ever forwarded to the client bundle.
+const securityHeaders = {
+  "X-Frame-Options": "DENY",
+  "Content-Security-Policy": "frame-ancestors 'none'",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+};
+
 export default defineConfig(({ command, mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ""), ...process.env };
   const supabaseUrl =
@@ -24,6 +32,19 @@ export default defineConfig(({ command, mode }) => {
   if (supabaseKey) {
     define["import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY"] = JSON.stringify(supabaseKey);
   }
+
+  // On Vercel, a header-only routeRule ends routing before the SSR function is reached,
+  // so the headers are declared there as a route with `continue: true` instead.
+  const headerConfig = env["VERCEL"]
+    ? {
+        vercel: {
+          config: {
+            version: 3 as const,
+            routes: [{ src: "/(.*)", headers: securityHeaders, continue: true }],
+          },
+        },
+      }
+    : { routeRules: { "/**": { headers: securityHeaders } } };
 
   return {
     define,
@@ -50,7 +71,7 @@ export default defineConfig(({ command, mode }) => {
       ],
     },
     server: {
-      host: "::",
+      host: "localhost",
       port: 8080,
     },
     plugins: [
@@ -59,7 +80,7 @@ export default defineConfig(({ command, mode }) => {
         // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
         server: { entry: "server" },
       }),
-      ...(command === "build" ? [nitro()] : []),
+      ...(command === "build" ? [nitro(headerConfig)] : []),
       viteReact(),
     ],
   };

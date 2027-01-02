@@ -2,16 +2,23 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
   Link,
-  Navigate,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { Loader2 } from "lucide-react";
+import { useEffect, type ReactNode } from "react";
 
+import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
 import { reportAppError } from "../lib/error-reporting";
+import { AppProvider, useApp } from "../lib/store";
+import { consumeSignOutRequest } from "../lib/api";
+import { AppShell } from "../components/shell/AppShell";
+import { ErrorState } from "../components/common/bits";
+import { safeRedirect } from "../components/auth/flow";
 
 function NotFoundComponent() {
   return (
@@ -110,11 +117,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: ErrorComponent,
 });
 
+const themeScript = `try{var t=localStorage.getItem("tfp-theme");if(t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`;
+
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
         {children}
@@ -124,48 +134,83 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
-import { AppProvider } from "../lib/store";
-import { Toaster } from "sonner";
-import { AppShell } from "../components/shell/AppShell";
-import { useRouterState } from "@tanstack/react-router";
-import { hasApiSession } from "@/lib/api";
+/** Routes reachable without a session. */
+const publicRoutes = new Set([
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-otp",
+  "/auth/callback",
+  "/terms",
+  "/privacy",
+  "/invite/$token",
+]);
+/** Routes a signed-in user is sent away from. */
+const guestRoutes = new Set(["/login", "/register"]);
+
+function Loading({ full = false }: { full?: boolean }) {
+  return (
+    <div
+      role="status"
+      className={`flex items-center justify-center ${full ? "min-h-screen bg-background" : "py-24"}`}
+    >
+      <Loader2 className="size-6 animate-spin text-brand" aria-hidden />
+      <span className="sr-only">Loading…</span>
+    </div>
+  );
+}
 
 function RootContent() {
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const isMatched = useRouterState({
-    select: (s) => s.matches.some((m) => m.routeId !== "__root__"),
+  const router = useRouter();
+  // The rendered match (not the pending location), so protected content never flashes.
+  const routeId: string = useRouterState({
+    select: (s) => s.matches[s.matches.length - 1]?.routeId ?? "__root__",
   });
-  const isAuthRoute =
-    [
-      "/login",
-      "/register",
-      "/forgot-password",
-      "/reset-password",
-      "/verify-otp",
-      "/auth/callback",
-      "/terms",
-      "/privacy",
-    ].includes(pathname) || pathname.startsWith("/invite/");
-  const [mounted, setMounted] = useState(false);
+  const { authStatus, loadError, retry } = useApp();
+
+  const matched = routeId !== "__root__";
+  const isPublic = publicRoutes.has(routeId);
+  const isGuestOnly = guestRoutes.has(routeId);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    if (!matched) return;
+    const { href, search, pathname } = router.state.location;
+    if (authStatus === "signed_in") consumeSignOutRequest();
+    if (authStatus === "signed_out" && !isPublic) {
+      const redirect = consumeSignOutRequest() ? undefined : safeRedirect(href);
+      void router.navigate({
+        to: "/login",
+        search: redirect ? { redirect } : {},
+        replace: true,
+      });
+    } else if (
+      authStatus === "signed_in" &&
+      isGuestOnly &&
+      guestRoutes.has(pathname.toLowerCase())
+    ) {
+      // (Skipped when the login page has already navigated on.)
+      const { redirect } = search as { redirect?: unknown };
+      router.history.replace(safeRedirect(redirect) ?? "/dashboard");
+    }
+  }, [authStatus, matched, isPublic, isGuestOnly, router]);
 
-  if (isAuthRoute || !isMatched) {
-    return <Outlet />;
-  }
-
-  // The API token is browser-only. Wait until after hydration to check the session
-  // so SSR and initial client markup match without hydration errors.
-  if (!mounted) return null;
-  if (!hasApiSession()) return <Navigate to="/login" replace />;
+  if (!matched) return <Outlet />;
+  if (isGuestOnly && authStatus === "signed_in") return <Loading full />;
+  if (isPublic) return <Outlet />;
+  // Server render and first client render both show the loader, so hydration matches.
+  if (authStatus !== "signed_in") return <Loading full />;
 
   return (
     <AppShell>
-      <Outlet />
+      {loadError ? <ErrorState description={loadError} onRetry={retry} /> : <Outlet />}
     </AppShell>
   );
+}
+
+function ThemedToaster() {
+  const { theme } = useApp();
+  return <Toaster richColors position="bottom-right" theme={theme} />;
 }
 
 function RootComponent() {
@@ -175,7 +220,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <AppProvider>
         <RootContent />
-        <Toaster richColors position="top-right" />
+        <ThemedToaster />
       </AppProvider>
     </QueryClientProvider>
   );

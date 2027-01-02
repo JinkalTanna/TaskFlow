@@ -1,12 +1,18 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
+  projectInviteEmail,
   taskAssignedEmail,
   taskUpdatedEmail,
   testEmail,
   welcomeEmail,
 } from "@/lib/email-templates";
+import type { EmailDeliveryResult } from "@/lib/email.server";
+
+// Security: the browser only sends its access token and record ids. Recipients, names,
+// titles and links are always read from the database (through the caller's RLS client)
+// or from server environment variables.
 
 function getServerSupabaseConfig() {
   const url =
@@ -22,7 +28,7 @@ function getServerSupabaseConfig() {
   return { url, key };
 }
 
-async function authenticateAndGetContext(accessToken: string) {
+async function authenticate(accessToken: string) {
   const { url, key } = getServerSupabaseConfig();
   if (!url || !key) {
     throw new Error("Supabase environment variables are missing on the server.");
@@ -38,39 +44,70 @@ async function authenticateAndGetContext(accessToken: string) {
     throw new Error("Unauthorized: invalid or expired session.");
   }
 
-  const { data: membership, error: memberError } = await client
-    .from("workspace_members")
-    .select("workspace_id")
-    .eq("user_id", auth.user.id)
-    .limit(1)
-    .maybeSingle();
+  return { client, user: auth.user };
+}
 
-  if (memberError) {
-    throw new Error(memberError.message);
-  }
+// Per-user sliding window. In memory, so the limit applies per server instance.
+const recentSends = new Map<string, number[]>();
 
+function withinRateLimit(key: string, limit: number, windowMs: number): boolean {
+  const now = Date.now();
+  const hits = (recentSends.get(key) ?? []).filter((time) => now - time < windowMs);
+  const allowed = hits.length < limit;
+  if (allowed) hits.push(now);
+  recentSends.set(key, hits);
+  return allowed;
+}
+
+const MINUTE = 60_000;
+
+function skipped(errorMessage?: string): EmailDeliveryResult {
   return {
-    client,
-    user: auth.user,
-    workspaceId: membership?.workspace_id ?? null,
+    status: "skipped",
+    provider: "resend",
+    ...(errorMessage ? { errorMessage } : {}),
   };
 }
 
+const rateLimited = () => skipped("Too many emails in a short time. Please try again later.");
+
+/** The workspace the user owns, used to log emails that are not tied to a task or invitation. */
+async function ownWorkspaceId(client: SupabaseClient, userId: string): Promise<string | null> {
+  const { data, error } = await client
+    .from("workspace_members")
+    .select("workspace_id")
+    .eq("user_id", userId)
+    .eq("role", "Owner")
+    .order("joined_at")
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data?.workspace_id as string | undefined) ?? null;
+}
+
+async function profileName(client: SupabaseClient, userId: string): Promise<string | null> {
+  const { data } = await client.from("profiles").select("name").eq("id", userId).maybeSingle();
+  return (data?.name as string | undefined)?.trim() || null;
+}
+
 async function logEmailEvent(
-  client: Awaited<ReturnType<typeof authenticateAndGetContext>>["client"],
-  event: {
+  client: SupabaseClient,
+  event: EmailDeliveryResult & {
     workspaceId: string | null;
     recipient: string;
-    kind: "welcome" | "task_assigned" | "task_updated" | "password_reset" | "test";
+    kind:
+      | "welcome"
+      | "task_assigned"
+      | "task_reassigned"
+      | "task_updated"
+      | "task_completed"
+      | "project_invite"
+      | "test";
     subject: string;
-    status: "sent" | "skipped" | "failed";
-    provider: string;
-    providerId?: string;
-    errorMessage?: string;
   },
 ) {
   if (!event.workspaceId) return;
-  await client.from("email_events").insert({
+  const { error } = await client.from("email_events").insert({
     workspace_id: event.workspaceId,
     recipient: event.recipient,
     kind: event.kind,
@@ -80,31 +117,22 @@ async function logEmailEvent(
     provider_id: event.providerId ?? null,
     error_message: event.errorMessage ?? null,
   });
+  if (error) console.error("Could not log email event:", error.message);
 }
 
-const tokenSchema = z.object({
-  accessToken: z.string().min(10),
-  appUrl: z.string().url().optional(),
-});
+const accessToken = z.string().min(10);
+
+const tokenSchema = z.object({ accessToken });
 
 const taskNotificationSchema = z.object({
-  accessToken: z.string().min(10),
-  type: z.enum(["task_assigned", "task_updated"]),
-  assigneeId: z.string().uuid(),
-  taskTitle: z.string().min(1).max(500),
-  status: z.string().optional(),
-  projectName: z.string().optional(),
-  appUrl: z.string().url().optional(),
+  accessToken,
+  taskId: z.string().uuid(),
+  type: z.enum(["task_assigned", "task_reassigned", "task_updated", "task_completed"]),
 });
 
 const projectInviteSchema = z.object({
-  accessToken: z.string().min(10),
-  recipientEmail: z.string().email(),
-  recipientName: z.string().optional(),
-  workspaceName: z.string().min(1).max(200).optional(),
-  role: z.string().min(1).max(50).optional(),
-  inviteToken: z.string().min(1).optional(),
-  appUrl: z.string().url().optional(),
+  accessToken,
+  invitationId: z.string().uuid(),
 });
 
 export const getEmailStatusFn = createServerFn({ method: "GET" }).handler(async () => {
@@ -122,20 +150,18 @@ export const sendTestEmailFn = createServerFn({ method: "POST" })
   .validator((data: unknown) => tokenSchema.parse(data))
   .handler(async ({ data }) => {
     const { getEmailProviderConfig, sendTransactionalEmail } = await import("@/lib/email.server");
-    const { client, user, workspaceId } = await authenticateAndGetContext(data.accessToken);
+    const { client, user } = await authenticate(data.accessToken);
     const recipient = user.email;
     if (!recipient) throw new Error("Your account does not have an email address.");
+    if (!withinRateLimit(`test:${user.id}`, 5, 10 * MINUTE)) return rateLimited();
 
-    const recipientName = String(user.user_metadata["name"] ?? recipient.split("@")[0] ?? "there");
-    const appUrl = data.appUrl ?? getEmailProviderConfig().appUrl;
-    const rendered = testEmail({ recipientName, appUrl });
-    const result = await sendTransactionalEmail({
-      to: recipient,
-      ...rendered,
-    });
+    const recipientName =
+      (await profileName(client, user.id)) ?? recipient.split("@")[0] ?? "there";
+    const rendered = testEmail({ recipientName, appUrl: getEmailProviderConfig().appUrl });
+    const result = await sendTransactionalEmail({ to: recipient, ...rendered });
 
     await logEmailEvent(client, {
-      workspaceId,
+      workspaceId: await ownWorkspaceId(client, user.id),
       recipient,
       kind: "test",
       subject: rendered.subject,
@@ -149,39 +175,36 @@ export const sendWelcomeEmailFn = createServerFn({ method: "POST" })
   .validator((data: unknown) => tokenSchema.parse(data))
   .handler(async ({ data }) => {
     const { getEmailProviderConfig, sendTransactionalEmail } = await import("@/lib/email.server");
-    const { client, user, workspaceId } = await authenticateAndGetContext(data.accessToken);
+    const { client, user } = await authenticate(data.accessToken);
     const recipient = user.email;
-    if (!recipient) return { status: "skipped" as const, provider: "resend" as const };
+    if (!recipient) return skipped();
 
-    // Avoid sending duplicate welcome emails for the same user/workspace.
-    if (workspaceId) {
-      const { data: existing } = await client
-        .from("email_events")
-        .select("id")
-        .eq("workspace_id", workspaceId)
-        .eq("recipient", recipient)
-        .eq("kind", "welcome")
-        .in("status", ["sent", "skipped"])
-        .limit(1)
-        .maybeSingle();
-      if (existing) return { status: "skipped" as const, provider: "resend" as const };
+    // One welcome email per account.
+    const { data: existing, error } = await client
+      .from("email_events")
+      .select("id")
+      .eq("recipient", recipient)
+      .eq("kind", "welcome")
+      .eq("status", "sent")
+      .limit(1);
+    if (error) throw new Error(error.message);
+    if (existing.length > 0) return skipped();
+    // The client can call this several times during one sign-in.
+    if (!withinRateLimit(`welcome:${user.id}`, 1, 5 * MINUTE)) return skipped();
+
+    const name = (await profileName(client, user.id)) ?? recipient.split("@")[0] ?? "there";
+    const rendered = welcomeEmail({ name, appUrl: getEmailProviderConfig().appUrl });
+    const result = await sendTransactionalEmail({ to: recipient, ...rendered });
+
+    if (result.status !== "skipped") {
+      await logEmailEvent(client, {
+        workspaceId: await ownWorkspaceId(client, user.id),
+        recipient,
+        kind: "welcome",
+        subject: rendered.subject,
+        ...result,
+      });
     }
-
-    const name = String(user.user_metadata["name"] ?? recipient.split("@")[0] ?? "there");
-    const appUrl = data.appUrl ?? getEmailProviderConfig().appUrl;
-    const rendered = welcomeEmail({ name, appUrl });
-    const result = await sendTransactionalEmail({
-      to: recipient,
-      ...rendered,
-    });
-
-    await logEmailEvent(client, {
-      workspaceId,
-      recipient,
-      kind: "welcome",
-      subject: rendered.subject,
-      ...result,
-    });
 
     return result;
   });
@@ -190,52 +213,73 @@ export const sendTaskNotificationEmailFn = createServerFn({ method: "POST" })
   .validator((data: unknown) => taskNotificationSchema.parse(data))
   .handler(async ({ data }) => {
     const { getEmailProviderConfig, sendTransactionalEmail } = await import("@/lib/email.server");
-    const { client, user, workspaceId } = await authenticateAndGetContext(data.accessToken);
-    if (!workspaceId || data.assigneeId === user.id) {
-      return { status: "skipped" as const, provider: "resend" as const };
-    }
+    const { client, user } = await authenticate(data.accessToken);
 
-    const { data: profile } = await client
+    const { data: task, error: taskError } = await client
+      .from("tasks")
+      .select("id, workspace_id, title, status, assignee_id, projects(name)")
+      .eq("id", data.taskId)
+      .maybeSingle();
+    if (taskError) throw new Error(taskError.message);
+    if (!task) return skipped("Task not found.");
+
+    const assigneeId = task.assignee_id as string | null;
+    if (!assigneeId || assigneeId === user.id) return skipped();
+
+    // Both people must belong to the task's workspace, and read-only members cannot send.
+    const { data: members, error: memberError } = await client
+      .from("workspace_members")
+      .select("user_id, role")
+      .eq("workspace_id", task.workspace_id)
+      .in("user_id", [user.id, assigneeId]);
+    if (memberError) throw new Error(memberError.message);
+    const caller = members.find((member) => member.user_id === user.id);
+    if (!caller || caller.role === "Viewer") return skipped();
+    if (!members.some((member) => member.user_id === assigneeId)) return skipped();
+
+    const { data: wanted, error: preferenceError } = await client.rpc("wants_email", {
+      p_user: assigneeId,
+      p_kind: data.type,
+    });
+    // PGRST202 / 42883: the function does not exist yet (migration not applied).
+    if (preferenceError) {
+      if (!["PGRST202", "42883"].includes(preferenceError.code)) {
+        throw new Error(preferenceError.message);
+      }
+      // Preferences can't be read, so send only assignment emails (on by default).
+      if (data.type === "task_updated" || data.type === "task_completed") return skipped();
+    }
+    if (wanted === false) return skipped("The assignee turned off these emails.");
+
+    const { data: profile, error: profileError } = await client
       .from("profiles")
       .select("name, email")
-      .eq("id", data.assigneeId)
+      .eq("id", assigneeId)
       .maybeSingle();
+    if (profileError) throw new Error(profileError.message);
+    const recipient = (profile?.email as string | null | undefined)?.trim();
+    if (!recipient) return skipped("Assignee has no email address recorded in profiles.");
+    if (!withinRateLimit(`task:${user.id}`, 30, 10 * MINUTE)) return rateLimited();
 
-    const recipient = typeof profile?.email === "string" ? profile.email.trim() : "";
-    if (!recipient) {
-      return {
-        status: "skipped" as const,
-        provider: "resend" as const,
-        errorMessage: "Assignee has no email address recorded in profiles.",
-      };
-    }
-
-    const recipientName = String(profile?.name ?? recipient.split("@")[0] ?? "there");
-    const appUrl = data.appUrl ?? getEmailProviderConfig().appUrl;
+    const project = (Array.isArray(task.projects) ? task.projects[0] : task.projects) as
+      { name?: string } | null | undefined;
+    const details = {
+      recipientName: (profile?.name as string | undefined) ?? recipient.split("@")[0] ?? "there",
+      taskId: task.id as string,
+      taskTitle: task.title as string,
+      status: task.status as string,
+      projectName: project?.name,
+      appUrl: getEmailProviderConfig().appUrl,
+    };
     const rendered =
-      data.type === "task_assigned"
-        ? taskAssignedEmail({
-            recipientName,
-            taskTitle: data.taskTitle,
-            status: data.status,
-            projectName: data.projectName,
-            appUrl,
-          })
-        : taskUpdatedEmail({
-            recipientName,
-            taskTitle: data.taskTitle,
-            status: data.status,
-            projectName: data.projectName,
-            appUrl,
-          });
+      data.type === "task_assigned" || data.type === "task_reassigned"
+        ? taskAssignedEmail({ ...details, reassigned: data.type === "task_reassigned" })
+        : taskUpdatedEmail({ ...details, completed: data.type === "task_completed" });
 
-    const result = await sendTransactionalEmail({
-      to: recipient,
-      ...rendered,
-    });
+    const result = await sendTransactionalEmail({ to: recipient, ...rendered });
 
     await logEmailEvent(client, {
-      workspaceId,
+      workspaceId: task.workspace_id as string,
       recipient,
       kind: data.type,
       subject: rendered.subject,
@@ -245,67 +289,51 @@ export const sendTaskNotificationEmailFn = createServerFn({ method: "POST" })
     return result;
   });
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
 export const sendProjectInviteEmailFn = createServerFn({ method: "POST" })
   .validator((data: unknown) => projectInviteSchema.parse(data))
   .handler(async ({ data }) => {
     const { getEmailProviderConfig, sendTransactionalEmail } = await import("@/lib/email.server");
-    const { user, workspaceId } = await authenticateAndGetContext(data.accessToken);
-    if (!workspaceId) {
-      return { status: "skipped" as const, provider: "resend" as const };
+    const { client, user } = await authenticate(data.accessToken);
+
+    const { data: invitation, error } = await client
+      .from("workspace_invitations")
+      .select("workspace_id, email, role, token, status, invited_by, expires_at, workspaces(name)")
+      .eq("id", data.invitationId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (
+      !invitation ||
+      invitation.invited_by !== user.id ||
+      invitation.status !== "pending" ||
+      new Date(invitation.expires_at as string).getTime() < Date.now()
+    ) {
+      return skipped("This invitation is no longer pending or was not created by you.");
     }
+    if (!withinRateLimit(`invite:${user.id}`, 20, 60 * MINUTE)) return rateLimited();
 
-    const recipient = data.recipientEmail.trim().toLowerCase();
-    const inviterName = String(
-      user.user_metadata["name"] ?? user.email?.split("@")[0] ?? "A teammate",
-    );
-    const workspaceLabel = data.workspaceName?.trim() || "a TaskFlow workspace";
-    const roleLabel = data.role?.trim() || "Member";
-    const baseUrl = (data.appUrl ?? getEmailProviderConfig().appUrl).replace(/\/$/, "");
-    const acceptUrl = data.inviteToken
-      ? `${baseUrl}/invite/${encodeURIComponent(data.inviteToken)}`
-      : `${baseUrl}/login`;
-    const greetingName = data.recipientName?.trim() || recipient.split("@")[0] || "there";
+    const recipient = (invitation.email as string).trim().toLowerCase();
+    const workspace = (
+      Array.isArray(invitation.workspaces) ? invitation.workspaces[0] : invitation.workspaces
+    ) as { name?: string } | null | undefined;
+    const baseUrl = getEmailProviderConfig().appUrl;
+    const rendered = projectInviteEmail({
+      recipientName: recipient.split("@")[0] ?? "there",
+      inviterName:
+        (await profileName(client, user.id)) ?? user.email?.split("@")[0] ?? "A teammate",
+      workspaceName: workspace?.name ?? "a TaskFlow workspace",
+      role: invitation.role as string,
+      acceptUrl: `${baseUrl}/invite/${encodeURIComponent(invitation.token as string)}`,
+    });
 
-    const subject = `${inviterName} invited you to ${workspaceLabel} on TaskFlow`;
-    const text = `Hi ${greetingName},\n\n${inviterName} invited you to join ${workspaceLabel} as ${roleLabel}.\n\nAccept invitation: ${acceptUrl}\n`;
-    const html = `<!doctype html>
-<html lang="en">
-  <body style="margin:0;padding:0;background-color:#f8f5ef;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1917;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px;">
-      <tr>
-        <td align="center">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#ffffff;border:1px solid #e7e5e4;border-radius:16px;overflow:hidden;">
-            <tr>
-              <td style="padding:28px;">
-                <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;font-weight:700;color:#1c1917;">You're invited to ${escapeHtml(workspaceLabel)}</h1>
-                <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#44403c;">Hi ${escapeHtml(greetingName)}, <strong>${escapeHtml(inviterName)}</strong> invited you to collaborate in <strong>${escapeHtml(workspaceLabel)}</strong> as <strong>${escapeHtml(roleLabel)}</strong>.</p>
-                <table role="presentation" cellspacing="0" cellpadding="0" style="margin-top:20px;">
-                  <tr>
-                    <td style="border-radius:10px;background-color:#d97706;">
-                      <a href="${escapeHtml(acceptUrl)}" style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">Accept invitation</a>
-                    </td>
-                  </tr>
-                </table>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`;
+    const result = await sendTransactionalEmail({ to: recipient, ...rendered });
 
-    // Note: email_events CHECK constraint currently allows
-    // ('welcome', 'task_assigned', 'task_updated', 'password_reset', 'test'),
-    // so we send directly without inserting an unsupported kind.
-    return sendTransactionalEmail({ to: recipient, subject, html, text });
+    await logEmailEvent(client, {
+      workspaceId: invitation.workspace_id as string,
+      recipient,
+      kind: "project_invite",
+      subject: rendered.subject,
+      ...result,
+    });
+
+    return result;
   });

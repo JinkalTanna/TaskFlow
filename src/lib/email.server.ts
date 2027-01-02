@@ -8,12 +8,13 @@ export type EmailDeliveryResult = {
 export function getEmailProviderConfig() {
   const apiKey = process.env["RESEND_API_KEY"]?.trim();
   const from = process.env["EMAIL_FROM"]?.trim();
-  const appUrl =
+  // Links in emails come only from the server environment, never from the request.
+  const appUrl = (
     process.env["APP_URL"]?.trim() ||
     (process.env["VERCEL_PROJECT_PRODUCTION_URL"]
       ? `https://${process.env["VERCEL_PROJECT_PRODUCTION_URL"]}`
-      : "") ||
-    "https://task-flow-gold-zeta.vercel.app";
+      : "http://localhost:8080")
+  ).replace(/\/+$/, "");
 
   return {
     apiKey,

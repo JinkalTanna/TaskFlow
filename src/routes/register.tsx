@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   Eye,
   EyeOff,
@@ -19,59 +19,20 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { registerWithApi } from "@/lib/api";
 import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
+import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { markOtpSent, redirectSearch, rememberRedirect } from "@/components/auth/flow";
+import { emailError, newPasswordError } from "@/components/auth/validation";
 
 export const Route = createFileRoute("/register")({
+  validateSearch: (search: Record<string, unknown>) => redirectSearch(search["redirect"]),
+  head: () => ({ meta: [{ title: "Create account — TaskFlow" }] }),
   component: RegisterPage,
 });
 
-function PasswordStrength({ password }: { password: string }) {
-  const checks = [
-    { label: "8+ chars", pass: password.length >= 8 },
-    { label: "Uppercase", pass: /[A-Z]/.test(password) },
-    { label: "Number", pass: /[0-9]/.test(password) },
-    { label: "Symbol", pass: /[^a-zA-Z0-9]/.test(password) },
-  ];
-  const score = checks.filter((c) => c.pass).length;
-  const levels = ["", "bg-danger", "bg-warning", "bg-brand/70", "bg-success"];
-  const labels = ["", "Weak", "Fair", "Good", "Strong"];
-
-  if (!password) return null;
-
-  return (
-    <div className="space-y-1">
-      <div className="flex gap-1">
-        {[1, 2, 3, 4].map((i) => (
-          <div
-            key={i}
-            className={cn(
-              "h-1 flex-1 rounded-full transition-all",
-              i <= score ? levels[score] : "bg-muted",
-            )}
-          />
-        ))}
-      </div>
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[10px] text-muted-foreground">
-          {checks
-            .filter((c) => c.pass)
-            .map((c) => c.label)
-            .join(" · ")}
-        </span>
-        <span
-          className={cn(
-            "shrink-0 text-[10px] font-medium",
-            score >= 4 ? "text-success" : score >= 3 ? "text-brand" : "text-danger",
-          )}
-        >
-          {labels[score]}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 function RegisterPage() {
   const navigate = useNavigate();
+  const router = useRouter();
+  const { redirect } = Route.useSearch();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -79,7 +40,6 @@ function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [state, setState] = useState<"idle" | "loading" | "success" | "error">("idle");
-  const [confirmationPending, setConfirmationPending] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [errors, setErrors] = useState<{
     name?: string;
@@ -92,10 +52,10 @@ function RegisterPage() {
   const validate = () => {
     const e: typeof errors = {};
     if (!name.trim()) e.name = "Name is required";
-    if (!email.trim()) e.email = "Email is required";
-    else if (!/\S+@\S+\.\S+/.test(email)) e.email = "Enter a valid email";
-    if (!password) e.password = "Password is required";
-    else if (password.length < 8) e.password = "At least 8 characters";
+    const invalidEmail = emailError(email);
+    if (invalidEmail) e.email = invalidEmail;
+    const invalidPassword = newPasswordError(password);
+    if (invalidPassword) e.password = invalidPassword;
     if (password !== confirm) e.confirm = "Passwords do not match";
     if (!agreed) e.agreed = "You must accept the terms";
     setErrors(e);
@@ -107,18 +67,18 @@ function RegisterPage() {
     if (!validate()) return;
     setState("loading");
     try {
+      rememberRedirect(redirect);
       const result = await registerWithApi({ name: name.trim(), email: email.trim(), password });
       if (result.needsEmailConfirmation) {
+        markOtpSent(email);
         void navigate({
           to: "/verify-otp",
-          search: { email: email.trim(), type: "signup" },
+          search: { email: email.trim(), type: "signup", ...redirectSearch(redirect) },
         });
         return;
       }
-      setConfirmationPending(false);
       setState("success");
-      setTimeout(() => navigate({ to: "/dashboard" }), 1000);
-      return;
+      router.history.replace(redirect ?? "/dashboard");
     } catch (apiError) {
       setSubmitError(apiError instanceof Error ? apiError.message : "Unable to create account.");
       setState("error");
@@ -164,12 +124,12 @@ function RegisterPage() {
               <span>Start in under a minute</span>
             </div>
 
-            <h1 className="text-4xl font-extrabold tracking-tight text-stone-50 leading-tight">
+            <p className="text-4xl font-extrabold tracking-tight text-stone-50 leading-tight">
               Calm control over <br />
               <span className="bg-gradient-to-r from-amber-200 via-amber-400 to-yellow-500 bg-clip-text text-transparent">
                 complex team projects.
               </span>
-            </h1>
+            </p>
 
             <p className="max-w-md text-sm leading-relaxed text-stone-300/80">
               Organize projects, collaborate with teammates in real time, and keep every deadline
@@ -201,7 +161,7 @@ function RegisterPage() {
       </div>
 
       {/* Right panel — compact single-viewport form */}
-      <div className="flex w-full flex-col justify-center bg-background px-6 py-5 sm:px-10 lg:w-1/2 lg:px-14">
+      <main className="flex w-full flex-col justify-center bg-background px-6 py-5 sm:px-10 lg:w-1/2 lg:px-14">
         <div className="mx-auto w-full max-w-md space-y-3">
           {/* Mobile logo */}
           <div className="flex items-center gap-2 lg:hidden">
@@ -213,7 +173,7 @@ function RegisterPage() {
 
           <div className="rounded-2xl border border-border bg-card p-5 shadow-sm space-y-3.5">
             <div className="space-y-0.5">
-              <h2 className="text-xl font-bold tracking-tight">Create your account</h2>
+              <h1 className="text-xl font-bold tracking-tight">Create your account</h1>
               <p className="text-xs text-muted-foreground">Start your free workspace today.</p>
             </div>
 
@@ -222,17 +182,16 @@ function RegisterPage() {
                 <CheckCircle2 className="size-5 text-success shrink-0" />
                 <div>
                   <p className="text-sm font-medium text-success">Account created!</p>
-                  <p className="text-xs text-muted-foreground">
-                    {confirmationPending
-                      ? "Check your email to confirm the account, then sign in."
-                      : "Setting up your workspace…"}
-                  </p>
+                  <p className="text-xs text-muted-foreground">Setting up your workspace…</p>
                 </div>
               </div>
             )}
 
             {state === "error" && (
-              <div className="flex items-center gap-2.5 rounded-xl border border-danger/30 bg-danger-soft/60 px-3 py-2">
+              <div
+                role="alert"
+                className="flex items-center gap-2.5 rounded-xl border border-danger/30 bg-danger-soft/60 px-3 py-2"
+              >
                 <AlertCircle className="size-4 shrink-0 text-danger" />
                 <p className="text-xs text-danger">{submitError}</p>
               </div>
@@ -246,6 +205,7 @@ function RegisterPage() {
                   </Label>
                   <Input
                     id="reg-name"
+                    aria-describedby={errors.name ? "reg-name-error" : undefined}
                     autoComplete="name"
                     placeholder="Alex Morgan"
                     value={name}
@@ -253,7 +213,11 @@ function RegisterPage() {
                     aria-invalid={!!errors.name}
                     className={cn("h-9", errors.name && "border-danger")}
                   />
-                  {errors.name && <p className="text-[11px] text-danger">{errors.name}</p>}
+                  {errors.name && (
+                    <p id="reg-name-error" className="text-[11px] text-danger">
+                      {errors.name}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
@@ -262,6 +226,7 @@ function RegisterPage() {
                   </Label>
                   <Input
                     id="reg-email"
+                    aria-describedby={errors.email ? "reg-email-error" : undefined}
                     type="email"
                     autoComplete="email"
                     placeholder="you@example.com"
@@ -270,7 +235,11 @@ function RegisterPage() {
                     aria-invalid={!!errors.email}
                     className={cn("h-9", errors.email && "border-danger")}
                   />
-                  {errors.email && <p className="text-[11px] text-danger">{errors.email}</p>}
+                  {errors.email && (
+                    <p id="reg-email-error" className="text-[11px] text-danger">
+                      {errors.email}
+                    </p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -281,6 +250,7 @@ function RegisterPage() {
                     <div className="relative">
                       <Input
                         id="reg-password"
+                        aria-describedby={errors.password ? "reg-password-error" : undefined}
                         type={showPassword ? "text" : "password"}
                         autoComplete="new-password"
                         placeholder="8+ characters"
@@ -303,7 +273,9 @@ function RegisterPage() {
                       </button>
                     </div>
                     {errors.password && (
-                      <p className="text-[11px] text-danger">{errors.password}</p>
+                      <p id="reg-password-error" className="text-[11px] text-danger">
+                        {errors.password}
+                      </p>
                     )}
                   </div>
 
@@ -313,6 +285,7 @@ function RegisterPage() {
                     </Label>
                     <Input
                       id="reg-confirm"
+                      aria-describedby={errors.confirm ? "reg-confirm-error" : undefined}
                       type="password"
                       autoComplete="new-password"
                       placeholder="Repeat password"
@@ -321,7 +294,11 @@ function RegisterPage() {
                       aria-invalid={!!errors.confirm}
                       className={cn("h-9", errors.confirm && "border-danger")}
                     />
-                    {errors.confirm && <p className="text-[11px] text-danger">{errors.confirm}</p>}
+                    {errors.confirm && (
+                      <p id="reg-confirm-error" className="text-[11px] text-danger">
+                        {errors.confirm}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -331,6 +308,7 @@ function RegisterPage() {
                   <div className="flex items-start gap-2">
                     <input
                       id="reg-terms"
+                      aria-describedby={errors.agreed ? "reg-terms-error" : undefined}
                       type="checkbox"
                       checked={agreed}
                       onChange={(e) => setAgreed(e.target.checked)}
@@ -350,7 +328,11 @@ function RegisterPage() {
                       </Link>
                     </Label>
                   </div>
-                  {errors.agreed && <p className="text-[11px] text-danger">{errors.agreed}</p>}
+                  {errors.agreed && (
+                    <p id="reg-terms-error" className="text-[11px] text-danger">
+                      {errors.agreed}
+                    </p>
+                  )}
                 </div>
 
                 <Button
@@ -375,6 +357,7 @@ function RegisterPage() {
                 </div>
 
                 <GoogleAuthButton
+                  redirect={redirect}
                   onError={(msg) => {
                     setSubmitError(msg);
                     setState("error");
@@ -386,13 +369,17 @@ function RegisterPage() {
 
             <p className="text-center text-xs text-muted-foreground">
               Already have an account?{" "}
-              <Link to="/login" className="font-medium text-brand hover:underline">
+              <Link
+                to="/login"
+                search={redirectSearch(redirect)}
+                className="font-medium text-brand hover:underline"
+              >
                 Sign in
               </Link>
             </p>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

@@ -2,21 +2,26 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { signInWithGoogle } from "@/lib/api";
+import { rememberRedirect } from "@/components/auth/flow";
 
 export function GoogleAuthButton({
   label = "Continue with Google",
   onError,
   disabled,
+  redirect,
 }: {
   label?: string;
   onError?: (message: string) => void;
   disabled?: boolean;
+  /** Where to land after Google returns to the callback page. */
+  redirect?: string | undefined;
 }) {
   const [loading, setLoading] = useState(false);
 
   const handleClick = async () => {
     setLoading(true);
     try {
+      rememberRedirect(redirect);
       await signInWithGoogle();
     } catch (error) {
       setLoading(false);

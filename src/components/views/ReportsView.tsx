@@ -1,31 +1,19 @@
 import { useMemo } from "react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-} from "recharts";
-import {
-  CheckCircle2,
-  Clock,
-  Download,
-  ListChecks,
-  PieChart as PieIcon,
-  TrendingUp,
-  Users,
-} from "lucide-react";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
+import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ProgressBar, UserAvatar } from "@/components/common/bits";
+import { ProgressBar } from "@/components/common/bits";
 import { useApp } from "@/lib/store";
-import { healthClasses, healthLabels, statusLabels } from "@/lib/format";
+import { priorityLabels, statusLabels, toDateKey } from "@/lib/format";
 import { toast } from "sonner";
+
+/** Quotes a CSV cell and stops spreadsheet apps from reading it as a formula. */
+function csvCell(value: string | number) {
+  const text = String(value);
+  const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
 
 export function ReportsView() {
   const { tasks, projects, users } = useApp();
@@ -72,35 +60,52 @@ export function ReportsView() {
     ];
   }, [tasks]);
 
-  // Assignee workload data
+  // Completion and estimates per member
   const assigneeWorkload = useMemo(() => {
     return users.map((u) => {
       const uTasks = tasks.filter((t) => t.assigneeId === u.id);
       const done = uTasks.filter((t) => t.status === "completed").length;
       const hours = uTasks.reduce((acc, t) => acc + (t.estimateHours || 0), 0);
       return {
-        name: u.name.split(" ")[0],
+        id: u.id,
+        name: u.name,
         total: uTasks.length,
         done,
         hours,
       };
     });
   }, [users, tasks]);
+  const contributors = assigneeWorkload.filter((m) => m.total > 0).length;
 
   const exportCSV = () => {
-    const headers = "ID,Key,Title,Project,Status,Priority,Assignee,Due Date,Estimate Hours\n";
-    const rows = tasks
-      .map(
-        (t) =>
-          `"${t.id}","${t.key}","${t.title.replace(/"/g, '""')}","${t.projectId}","${t.status}","${t.priority}","${t.assigneeId || ""}","${t.dueDate || ""}","${t.estimateHours}"`,
-      )
-      .join("\n");
-    const blob = new Blob([headers + rows], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
+    const header = [
+      "Key",
+      "Title",
+      "Project",
+      "Status",
+      "Priority",
+      "Assignee",
+      "Due Date",
+      "Estimate Hours",
+    ];
+    const rows = tasks.map((t) => [
+      t.key,
+      t.title,
+      projects.find((p) => p.id === t.projectId)?.name ?? "",
+      statusLabels[t.status],
+      priorityLabels[t.priority],
+      t.assigneeId ? (users.find((u) => u.id === t.assigneeId)?.name ?? "Former member") : "",
+      t.dueDate ?? "",
+      t.estimateHours,
+    ]);
+    const csv = [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+    // The byte-order mark makes Excel read the file as UTF-8.
+    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `taskflow-report-${new Date().toISOString().split("T")[0]}.csv`;
+    a.download = `taskflow-report-${toDateKey()}.csv`;
     a.click();
+    URL.revokeObjectURL(url);
     toast.success("Exported report CSV");
   };
 
@@ -110,11 +115,17 @@ export function ReportsView() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Analytics & Reports</h1>
           <p className="text-xs text-muted-foreground">
-            Sprint velocity, resource allocation, and project health metrics
+            Task completion, priorities, and project health
           </p>
         </div>
 
-        <Button variant="outline" size="sm" onClick={exportCSV} className="gap-1.5 h-9 text-xs">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={exportCSV}
+          disabled={!tasks.length}
+          className="gap-1.5 h-9 text-xs"
+        >
           <Download className="size-4" /> Export CSV
         </Button>
       </div>
@@ -133,15 +144,15 @@ export function ReportsView() {
           <span className="text-xs font-medium text-muted-foreground">Estimated Workload</span>
           <div className="mt-1 text-2xl font-bold">{totalHours}h</div>
           <span className="text-[11px] text-muted-foreground mt-1 block">
-            Total sprint capacity logged
+            Estimated hours across all tasks
           </span>
         </Card>
 
         <Card className="border-border/80 bg-card p-4">
-          <span className="text-xs font-medium text-muted-foreground">Active Contributors</span>
-          <div className="mt-1 text-2xl font-bold">{users.length}</div>
+          <span className="text-xs font-medium text-muted-foreground">Contributors</span>
+          <div className="mt-1 text-2xl font-bold">{contributors}</div>
           <span className="text-[11px] text-muted-foreground mt-1 block">
-            Across {projects.length} initiatives
+            Members with assigned tasks
           </span>
         </Card>
 
@@ -171,12 +182,18 @@ export function ReportsView() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={statusData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <XAxis
+                    interval={0}
                     dataKey="name"
                     stroke="var(--muted-foreground)"
                     fontSize={11}
                     tickLine={false}
                   />
-                  <YAxis stroke="var(--muted-foreground)" fontSize={11} tickLine={false} />
+                  <YAxis
+                    allowDecimals={false}
+                    stroke="var(--muted-foreground)"
+                    fontSize={11}
+                    tickLine={false}
+                  />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: "var(--card)",
@@ -214,7 +231,12 @@ export function ReportsView() {
                     fontSize={11}
                     tickLine={false}
                   />
-                  <YAxis stroke="var(--muted-foreground)" fontSize={11} tickLine={false} />
+                  <YAxis
+                    allowDecimals={false}
+                    stroke="var(--muted-foreground)"
+                    fontSize={11}
+                    tickLine={false}
+                  />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: "var(--card)",
@@ -235,12 +257,12 @@ export function ReportsView() {
         </Card>
       </div>
 
-      {/* Team Workload Breakdown */}
+      {/* Completion by member (open/overdue workload lives on the Team page) */}
       <Card className="border-border/80 bg-card shadow-xs">
         <CardHeader>
-          <CardTitle className="text-base font-semibold">Team Workload Distribution</CardTitle>
+          <CardTitle className="text-base font-semibold">Completion by Team Member</CardTitle>
           <CardDescription className="text-xs">
-            Capacity and assigned issues per team member
+            Completed share and estimated hours of assigned tasks
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -248,8 +270,8 @@ export function ReportsView() {
             {assigneeWorkload.map((m) => {
               const pct = m.total > 0 ? Math.round((m.done / m.total) * 100) : 0;
               return (
-                <div key={m.name} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
+                <div key={m.id} className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
                     <span className="font-medium text-foreground">{m.name}</span>
                     <span className="text-muted-foreground">
                       {m.done}/{m.total} completed ({pct}%) • {m.hours} hours estimated

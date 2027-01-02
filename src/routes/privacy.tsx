@@ -3,6 +3,7 @@ import { ArrowLeft, Database, FileText, Lock, Mail, ShieldCheck } from "lucide-r
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/privacy")({
+  head: () => ({ meta: [{ title: "Privacy Policy — TaskFlow" }] }),
   component: PrivacyPage,
 });
 
@@ -20,7 +21,7 @@ const highlights = [
   {
     icon: Database,
     title: "Data Handling & Access",
-    body: "Projects, tasks, milestones, comments, files, and saved views are stored in your workspace database with row-level security policies so only authorized workspace members can view or modify them.",
+    body: "Projects, tasks, milestones, comments, and files are stored in your workspace database with row-level security policies so only authorized workspace members can view or modify them.",
   },
 ];
 

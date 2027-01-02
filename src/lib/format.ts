@@ -1,5 +1,5 @@
 import { format, formatDistanceToNowStrict, isPast, isToday, isTomorrow, parseISO } from "date-fns";
-import type { ProjectHealth, TaskPriority, TaskStatus } from "@/data/types";
+import type { ProjectHealth, TaskPriority, TaskStatus, ProjectStatus } from "@/data/types";
 
 export const statusLabels: Record<TaskStatus, string> = {
   backlog: "Backlog",
@@ -71,6 +71,11 @@ export function healthClasses(health: ProjectHealth) {
   }
 }
 
+/** Local calendar date as `yyyy-MM-dd` (never use `toISOString()` for dates). */
+export function toDateKey(date: Date = new Date()) {
+  return format(date, "yyyy-MM-dd");
+}
+
 export function formatDate(value?: string | null) {
   if (!value) return "No date";
   return format(parseISO(value), "MMM d, yyyy");
@@ -88,6 +93,15 @@ export function relativeTime(value: string) {
   return `${formatDistanceToNowStrict(parseISO(value))} ago`;
 }
 
+export function isRiskyCommitment(c: {
+  status: string;
+  confidence: number;
+  dueDate?: string | null;
+}) {
+  if (c.status === "met") return false;
+  return c.status !== "open" || c.confidence < 60 || Boolean(c.dueDate && c.dueDate < toDateKey());
+}
+
 export function isOverdue(dueDate: string | null, status: TaskStatus) {
   if (!dueDate || status === "completed") return false;
   const d = parseISO(dueDate);
@@ -99,3 +113,11 @@ export function bytes(size: number) {
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(0)} KB`;
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+export const projectStatusLabels: Record<ProjectStatus, string> = {
+  planning: "Planning",
+  active: "Active",
+  on_hold: "On hold",
+  completed: "Completed",
+  archived: "Archived",
+};

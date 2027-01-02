@@ -6,6 +6,10 @@ import {
   CheckCheck,
   ChevronsUpDown,
   Check,
+  CloudAlert,
+  CloudCheck,
+  CloudOff,
+  Loader2,
   FolderKanban,
   Files,
   Home,
@@ -43,7 +47,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { useApp } from "@/lib/store";
 import { signOutWithApi } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
-import { OfflineBanner, UserAvatar } from "@/components/common/bits";
+import { OfflineBanner, PageSkeleton, UserAvatar } from "@/components/common/bits";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { TaskDrawer } from "@/components/task/TaskDrawer";
 import { NewTaskDialog } from "@/components/task/NewTaskDialog";
@@ -71,28 +75,40 @@ const mobileTabs = [
 ] as const;
 
 const moreItems = navItems.filter((i) =>
-  ["/team", "/reports", "/files", "/notifications", "/profile", "/settings"].includes(i.to),
+  ["/reports", "/reality", "/team", "/files", "/notifications", "/profile", "/settings"].includes(
+    i.to,
+  ),
 );
 
 function SyncIndicator() {
-  const { sync } = useApp();
-  const text =
-    sync === "saving"
-      ? "Saving…"
+  const { sync, offline } = useApp();
+  const state = offline
+    ? { text: "Offline", icon: CloudOff, tone: "text-warning" }
+    : sync === "saving"
+      ? { text: "Saving…", icon: Loader2, tone: "text-muted-foreground" }
       : sync === "saved"
-        ? "Saved"
-        : sync === "syncing"
-          ? "Syncing…"
-          : "Updated just now";
+        ? { text: "Saved", icon: CloudCheck, tone: "text-muted-foreground" }
+        : sync === "error"
+          ? { text: "Save failed", icon: CloudAlert, tone: "text-danger" }
+          : null;
   return (
-    <span className="hidden text-xs text-muted-foreground lg:inline" aria-live="polite">
-      {text}
+    <span className={cn("flex items-center gap-1 text-xs", state?.tone)} aria-live="polite">
+      {state && (
+        <>
+          <state.icon
+            className={cn("size-4", state.icon === Loader2 && "animate-spin")}
+            aria-hidden
+          />
+          <span className="sr-only lg:not-sr-only">{state.text}</span>
+        </>
+      )}
     </span>
   );
 }
 
 function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
   const { workspaces, workspaceId, setWorkspaceId } = useApp();
+  const navigate = useNavigate();
   const active = workspaces.find((w) => w.id === workspaceId);
   if (!active) {
     return (
@@ -105,33 +121,51 @@ function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
       </div>
     );
   }
+  const identity = (
+    <>
+      <span
+        className="grid size-6 shrink-0 place-items-center rounded bg-brand text-[11px] font-bold text-brand-foreground"
+        title={compact ? active.name : undefined}
+      >
+        {active.initials}
+      </span>
+      {!compact && (
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium leading-tight">{active.name}</span>
+          <span className="block truncate text-[11px] text-muted-foreground">{active.plan}</span>
+        </span>
+      )}
+    </>
+  );
+  const box =
+    "flex w-full min-w-0 items-center gap-2 rounded-md border border-border bg-card px-2 py-1.5 text-left";
+  if (workspaces.length < 2) return <div className={box}>{identity}</div>;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
-          className="flex min-w-0 items-center gap-2 rounded-md border border-border bg-card px-2 py-1.5 text-left transition-colors hover:bg-accent"
-          aria-label="Switch workspace"
+          type="button"
+          className={cn(box, "transition-colors hover:bg-accent")}
+          aria-label={`Switch workspace (current: ${active.name})`}
         >
-          <span className="grid size-6 shrink-0 place-items-center rounded bg-brand text-[11px] font-bold text-brand-foreground">
-            {active.initials}
-          </span>
+          {identity}
           {!compact && (
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium leading-tight">
-                {active.name}
-              </span>
-              <span className="block truncate text-[11px] text-muted-foreground">
-                {active.plan}
-              </span>
-            </span>
+            <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           )}
-          <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-60">
         <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
         {workspaces.map((w) => (
-          <DropdownMenuItem key={w.id} onSelect={() => setWorkspaceId(w.id)}>
+          <DropdownMenuItem
+            key={w.id}
+            onSelect={() => {
+              if (window.location.pathname.startsWith("/projects/")) {
+                void navigate({ to: "/projects" });
+              }
+              setWorkspaceId(w.id);
+            }}
+          >
             <span className="grid size-5 place-items-center rounded bg-muted text-[10px] font-bold">
               {w.initials}
             </span>
@@ -182,13 +216,14 @@ function SidebarNav({
   const { notifications } = useApp();
   const unread = notifications.filter((n) => !n.read).length;
   return (
-    <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3" aria-label="Main">
+    <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 py-3" aria-label="Main">
       {navItems.map((item) => {
         const link = (
           <Link
             key={item.to}
             to={item.to}
             onClick={onNavigate}
+            aria-label={collapsed ? item.label : undefined}
             activeProps={{
               className: "bg-sidebar-accent text-sidebar-accent-foreground font-medium",
             }}
@@ -244,12 +279,15 @@ function SidebarBody({
           variant="ghost"
           className={cn("w-full justify-start gap-2 text-sm", collapsed && "justify-center px-0")}
           onClick={() => {
-            setAiOpen(true);
             onNavigate?.();
+            setAiOpen(true);
           }}
+          aria-label={collapsed ? "Workspace Assistant" : undefined}
         >
           <Sparkles className="size-4 text-brand" aria-hidden />
-          {!collapsed && <span className="min-w-0 flex-1 truncate text-left">AI Assistant</span>}
+          {!collapsed && (
+            <span className="min-w-0 flex-1 truncate text-left">Workspace Assistant</span>
+          )}
         </Button>
       </div>
     </>
@@ -270,9 +308,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     setPaletteOpen,
     setNewTaskOpen,
     offline,
+    canEdit,
+    isHydrating,
+    workspaceId,
   } = useApp();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const unread = notifications.filter((n) => !n.read).length;
+  const [isMac, setIsMac] = useState(false);
+
+  useEffect(() => {
+    setIsMac(/Mac|iPhone|iPad/.test(navigator.userAgent));
+  }, []);
 
   useEffect(() => {
     const stored = window.localStorage.getItem("tfp-sidebar");
@@ -358,11 +404,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <Menu className="size-5" aria-hidden />
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="left" className="w-72 bg-sidebar p-0">
+                <SheetContent
+                  side="left"
+                  className="flex w-72 flex-col gap-0 bg-sidebar p-0"
+                  aria-describedby={undefined}
+                >
                   <SheetHeader className="border-b border-sidebar-border px-4 py-3">
                     <SheetTitle className="text-sm">TaskFlow</SheetTitle>
                   </SheetHeader>
-                  <div className="flex h-full flex-col">
+                  <div className="flex min-h-0 flex-1 flex-col">
                     <SidebarBody collapsed={false} onNavigate={() => setMobileNavOpen(false)} />
                   </div>
                 </SheetContent>
@@ -378,7 +428,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     Search tasks, projects, people…
                   </span>
                   <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px]">
-                    ⌘K
+                    {isMac ? "⌘K" : "Ctrl K"}
                   </kbd>
                 </button>
               </div>
@@ -398,13 +448,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                 >
                   <Search className="size-5" aria-hidden />
                 </Button>
-                <Button
-                  size="sm"
-                  className="hidden gap-1.5 sm:inline-flex"
-                  onClick={() => setNewTaskOpen(true)}
-                >
-                  <Plus className="size-4" aria-hidden /> New task
-                </Button>
+                {canEdit && (
+                  <Button
+                    size="sm"
+                    className="hidden gap-1.5 sm:inline-flex"
+                    onClick={() => setNewTaskOpen(true)}
+                  >
+                    <Plus className="size-4" aria-hidden /> New task
+                  </Button>
+                )}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -425,14 +477,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
                       <span className="text-sm font-semibold">Notifications</span>
                       {unread > 0 && (
-                        <button
-                          type="button"
-                          onClick={markAllRead}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
+                        <DropdownMenuItem
+                          onSelect={(e) => {
+                            e.preventDefault();
+                            void markAllRead();
+                          }}
+                          className="cursor-pointer gap-1 p-1 text-xs font-medium text-brand"
                         >
-                          <CheckCheck className="size-3.5" />
+                          <CheckCheck className="size-3.5" aria-hidden />
                           Mark all read
-                        </button>
+                        </DropdownMenuItem>
                       )}
                     </div>
                     <div className="max-h-80 overflow-y-auto">
@@ -448,11 +502,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                         </div>
                       ) : (
                         notifications.slice(0, 6).map((n) => (
-                          <button
+                          <DropdownMenuItem
                             key={n.id}
-                            type="button"
-                            onClick={() => {
-                              markRead(n.id);
+                            onSelect={() => {
+                              void markRead(n.id);
                               if (n.taskId) {
                                 openTask(n.taskId);
                               } else if (n.projectId) {
@@ -465,7 +518,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                               }
                             }}
                             className={cn(
-                              "flex w-full items-start gap-2.5 border-b border-border/50 px-3 py-2.5 text-left transition-colors hover:bg-accent last:border-b-0",
+                              "flex w-full cursor-pointer items-start gap-2.5 rounded-none border-b border-border/50 px-3 py-2.5 text-left last:border-b-0",
                               !n.read && "bg-brand-soft/20",
                             )}
                           >
@@ -488,17 +541,19 @@ export function AppShell({ children }: { children: ReactNode }) {
                                 {relativeTime(n.createdAt)}
                               </p>
                             </div>
-                          </button>
+                          </DropdownMenuItem>
                         ))
                       )}
                     </div>
-                    <div className="border-t border-border p-2 text-center">
-                      <Link
-                        to="/notifications"
-                        className="text-xs font-medium text-brand hover:underline"
-                      >
-                        View all notifications
-                      </Link>
+                    <div className="border-t border-border p-1">
+                      <DropdownMenuItem asChild>
+                        <Link
+                          to="/notifications"
+                          className="cursor-pointer justify-center text-xs font-medium text-brand"
+                        >
+                          View all notifications
+                        </Link>
+                      </DropdownMenuItem>
                     </div>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -544,7 +599,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </header>
 
           <main className="min-w-0 flex-1 px-3 pt-4 pb-24 sm:px-5 sm:pt-6 md:pb-8">
-            <div className="mx-auto w-full max-w-[1400px]">{children}</div>
+            <div className="mx-auto w-full max-w-[1400px]">
+              {isHydrating ? <PageSkeleton /> : children}
+            </div>
           </main>
 
           <nav
@@ -574,7 +631,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                   More
                 </button>
               </SheetTrigger>
-              <SheetContent side="bottom" className="rounded-t-xl">
+              <SheetContent
+                side="bottom"
+                className="max-h-[85dvh] overflow-y-auto rounded-t-xl"
+                aria-describedby={undefined}
+              >
                 <SheetHeader>
                   <SheetTitle>More</SheetTitle>
                 </SheetHeader>
@@ -595,20 +656,23 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Sheet>
           </nav>
 
-          <Button
-            size="icon"
-            className="fixed right-4 bottom-20 z-40 size-12 rounded-full shadow-lg md:hidden"
-            onClick={() => setNewTaskOpen(true)}
-            aria-label="New task"
-          >
-            <Plus className="size-5" aria-hidden />
-          </Button>
+          {canEdit && (
+            <Button
+              size="icon"
+              className="fixed right-4 bottom-20 z-40 size-12 rounded-full shadow-lg md:hidden"
+              onClick={() => setNewTaskOpen(true)}
+              aria-label="New task"
+            >
+              <Plus className="size-5" aria-hidden />
+            </Button>
+          )}
         </div>
 
         <CommandPalette />
         <TaskDrawer />
         <NewTaskDialog />
-        <AiAssistant />
+        {/* Keyed so a conversation never carries over to another workspace. */}
+        <AiAssistant key={workspaceId} />
       </div>
     </TooltipProvider>
   );

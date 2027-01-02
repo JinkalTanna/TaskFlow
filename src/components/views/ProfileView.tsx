@@ -1,60 +1,121 @@
 import { useState } from "react";
-import { Camera, Mail, MapPin, Clock, Shield, Edit3, Check, X } from "lucide-react";
+import { Mail, Clock, Shield, Edit3, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { useApp } from "@/lib/store";
+import { sendRecoveryOtp } from "@/lib/api";
+import { requireSupabase } from "@/lib/supabase";
 import { UserAvatar } from "@/components/common/bits";
 import { toast } from "sonner";
 
+type ProfileForm = { name: string; title: string; timezone: string };
+
+function isTimezone(value: string) {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const errorText = (error: unknown) =>
+  error instanceof Error ? error.message : "Please try again.";
+
 export function ProfileView() {
-  const { currentUser } = useApp();
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(currentUser.name);
-  const [email, setEmail] = useState(currentUser.email);
-  const [timezone, setTimezone] = useState(currentUser.timezone);
+  const { currentUser, updateProfile } = useApp();
+  /** `null` when not editing. Filled when editing starts, so late-loading data is used. */
+  const [form, setForm] = useState<ProfileForm | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
-  const handleSave = () => {
-    // In real app: call API
-    toast.success("Profile updated successfully");
-    setEditing(false);
+  const startEdit = () =>
+    setForm({
+      name: currentUser.name,
+      title: currentUser.title,
+      timezone: currentUser.timezone,
+    });
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form || saving) return;
+    const patch: Partial<ProfileForm> = {};
+    for (const key of ["name", "title", "timezone"] as const) {
+      if (form[key].trim() !== currentUser[key]) patch[key] = form[key].trim();
+    }
+    if (patch.timezone && !isTimezone(patch.timezone)) {
+      toast.error("Unknown timezone", { description: "Use a name such as Asia/Kolkata." });
+      return;
+    }
+    if (!Object.keys(patch).length) {
+      setForm(null);
+      return;
+    }
+    setSaving(true);
+    const ok = await updateProfile(patch);
+    setSaving(false);
+    if (!ok) return;
+    toast.success("Profile updated");
+    setForm(null);
   };
 
-  const handleCancel = () => {
-    setName(currentUser.name);
-    setEmail(currentUser.email);
-    setTimezone(currentUser.timezone);
-    setEditing(false);
+  const changePassword = async () => {
+    setSendingReset(true);
+    try {
+      await sendRecoveryOtp(currentUser.email);
+      toast.success("Password reset email sent", {
+        description: `Check ${currentUser.email} for the link.`,
+      });
+    } catch (error) {
+      toast.error("Couldn't send the reset email", { description: errorText(error) });
+    } finally {
+      setSendingReset(false);
+    }
   };
+
+  const signOutOthers = async () => {
+    setSigningOut(true);
+    try {
+      const { error } = await requireSupabase().auth.signOut({ scope: "others" });
+      if (error) throw error;
+      toast.success("Signed out of all other sessions");
+    } catch (error) {
+      toast.error("Couldn't sign out other sessions", { description: errorText(error) });
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  const field = (key: keyof ProfileForm, label: string) => (
+    <div className="space-y-2">
+      <Label htmlFor={`profile-${key}`}>{label}</Label>
+      <Input
+        id={`profile-${key}`}
+        value={form?.[key] ?? ""}
+        onChange={(e) => setForm((f) => (f ? { ...f, [key]: e.target.value } : f))}
+        required={key === "name"}
+        maxLength={100}
+      />
+    </div>
+  );
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Profile</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Manage your personal information and preferences.
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">Manage your personal information.</p>
       </div>
 
       {/* Avatar & identity card */}
       <Card className="border-border/80 shadow-sm">
         <CardContent className="p-6">
           <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
-            {/* Avatar */}
-            <div className="relative shrink-0">
-              <UserAvatar user={currentUser} size="lg" className="!size-20 text-2xl" />
-              <button
-                className="absolute -bottom-1 -right-1 grid size-7 place-items-center rounded-full border-2 border-background bg-brand text-brand-foreground shadow-sm transition-colors hover:bg-brand/90"
-                aria-label="Change avatar"
-                onClick={() => toast.info("Avatar upload coming soon")}
-              >
-                <Camera className="size-3.5" />
-              </button>
-            </div>
+            <UserAvatar user={currentUser} size="lg" />
 
-            {/* Identity */}
             <div className="min-w-0 flex-1 text-center sm:text-left">
               <h2 className="text-lg font-semibold">{currentUser.name}</h2>
               <p className="text-sm text-muted-foreground">{currentUser.title}</p>
@@ -74,13 +135,8 @@ export function ProfileView() {
               </div>
             </div>
 
-            {!editing && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setEditing(true)}
-                className="gap-1.5 shrink-0"
-              >
+            {!form && (
+              <Button variant="outline" size="sm" onClick={startEdit} className="gap-1.5 shrink-0">
                 <Edit3 className="size-3.5" /> Edit
               </Button>
             )}
@@ -89,43 +145,32 @@ export function ProfileView() {
       </Card>
 
       {/* Edit form */}
-      {editing && (
+      {form && (
         <Card className="border-brand/20 border shadow-sm">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Edit Profile</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="profile-name">Full name</Label>
-                <Input id="profile-name" value={name} onChange={(e) => setName(e.target.value)} />
+          <CardContent>
+            <form onSubmit={save} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {field("name", "Full name")}
+                {field("title", "Job title")}
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="profile-email">Email</Label>
-                <Input
-                  id="profile-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
+              {field("timezone", "Timezone")}
+              <div className="flex items-center gap-2 pt-2">
+                <Button type="submit" disabled={saving} className="gap-1.5">
+                  <Check className="size-4" /> Save changes
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setForm(null)}
+                  className="gap-1.5"
+                >
+                  <X className="size-4" /> Cancel
+                </Button>
               </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="profile-timezone">Timezone</Label>
-              <Input
-                id="profile-timezone"
-                value={timezone}
-                onChange={(e) => setTimezone(e.target.value)}
-              />
-            </div>
-            <div className="flex items-center gap-2 pt-2">
-              <Button onClick={handleSave} className="gap-1.5">
-                <Check className="size-4" /> Save changes
-              </Button>
-              <Button variant="outline" onClick={handleCancel} className="gap-1.5">
-                <X className="size-4" /> Cancel
-              </Button>
-            </div>
+            </form>
           </CardContent>
         </Card>
       )}
@@ -139,12 +184,13 @@ export function ProfileView() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium">Password</p>
-              <p className="text-xs text-muted-foreground">Last changed 3 months ago</p>
+              <p className="text-xs text-muted-foreground">We'll email you a reset link.</p>
             </div>
             <Button
               variant="outline"
               size="sm"
-              onClick={() => toast.info("Password change email sent")}
+              disabled={sendingReset}
+              onClick={() => void changePassword()}
             >
               Change password
             </Button>
@@ -152,23 +198,16 @@ export function ProfileView() {
           <Separator />
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-medium">Two-factor authentication</p>
-              <p className="text-xs text-muted-foreground">Not enabled</p>
-            </div>
-            <Button variant="outline" size="sm" onClick={() => toast.info("2FA setup coming soon")}>
-              Enable 2FA
-            </Button>
-          </div>
-          <Separator />
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-medium">Active sessions</p>
-              <p className="text-xs text-muted-foreground">1 session active</p>
+              <p className="text-sm font-medium">Other sessions</p>
+              <p className="text-xs text-muted-foreground">
+                Sign out everywhere except this browser.
+              </p>
             </div>
             <Button
               variant="outline"
               size="sm"
-              onClick={() => toast.info("All other sessions signed out")}
+              disabled={signingOut}
+              onClick={() => void signOutOthers()}
             >
               Sign out others
             </Button>
